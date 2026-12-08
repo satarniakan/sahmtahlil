@@ -6,6 +6,7 @@ using Platform.Host.Components.Layout;
 using Platform.Host.Financials.Data;
 using Platform.Host.Financials.Import;
 using Platform.Host.Financials.Import.Codal;
+using Platform.Host.Financials.Import.Tsetmc;
 using Platform.Host.Financials.Services;
 using Platform.Infrastructure.Data;
 
@@ -139,6 +140,7 @@ public static class AppSetup
         services.AddScoped<ActivityAnalysisService>();
         services.AddSingleton<CodalExcelParser>();
         services.AddSingleton<CodalClient>();
+        services.AddSingleton<TsetmcClient>();
 
         return services;
     }

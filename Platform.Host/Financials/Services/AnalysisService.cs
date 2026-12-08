@@ -83,6 +83,14 @@ public sealed class AnalysisService
         var currentFigures = FiguresOf(current.Id);
         var previousFigures = previous is null ? new List<PeriodFigure>() : FiguresOf(previous.Id);
 
+        var currentAssetsTotal = Pick(currentFigures, FinancialItem.TotalAssets);
+        var previousAssetsTotal = previous is null ? null : Pick(previousFigures, FinancialItem.TotalAssets);
+        var averageAssets = currentAssetsTotal is > 0
+            ? (previousAssetsTotal is > 0
+                ? Math.Round((currentAssetsTotal.Value + previousAssetsTotal.Value) / 2, 0)
+                : currentAssetsTotal.Value)
+            : (decimal?)null;
+
         var metrics = new List<AnalysisMetricRow>
         {
             Row(FinancialItem.Revenue),
@@ -265,7 +273,7 @@ public sealed class AnalysisService
         }
 
         // نسبت بدهی
-        var assets = Pick(currentFigures, FinancialItem.TotalAssets);
+        var assets = currentAssetsTotal;
         var liabilities = Pick(currentFigures, FinancialItem.TotalLiabilities);
         if (assets is > 0 && liabilities is not null)
         {
@@ -329,6 +337,80 @@ public sealed class AnalysisService
                 $"سود خالص {Money(netProfit)} ÷ حقوق مالکانه {Money(equity)}", message);
         }
 
+        // بازده دارایی‌ها (میانگین دارایی دورهٔ جاری و دوره قبل)
+        if (averageAssets is > 0 && netProfit is not null)
+        {
+            var roa = Math.Round(netProfit.Value / averageAssets.Value * 100, 1);
+            var status = roa >= 12 ? RuleStatus.Good : roa >= 4 ? RuleStatus.Watch : RuleStatus.Bad;
+            var message = roa >= 12 ? "هر ۱۰۰ ریال دارایی شرکت سود خالص قابل‌قبولی ساخته است."
+                : roa >= 4 ? "بازده دارایی متعارف ولی پایین؛ آن را با هزینهٔ تأمین مالی و روند سال‌های قبل بسنجید."
+                : "دارایی‌ها سود کافی تولید نمی‌کنند؛ ساختار دارایی یا حاشیهٔ سود را بررسی کنید.";
+            var averageBasis = previousAssetsTotal is > 0
+                ? $"میانگین دارایی‌ها ({Money(currentAssetsTotal)} + {Money(previousAssetsTotal)}) ÷ ۲"
+                : "میانگین دوره‌ای در دسترس نیست؛ ماندهٔ پایان دوره مبناست";
+
+            AddRule("بازده دارایی‌ها (ROA)", status, $"{roa:N1}٪",
+                $"سود خالص {Money(netProfit)} ÷ دارایی‌ها {Money(averageAssets)} · {averageBasis}", message);
+        }
+
+        // گردش دارایی‌ها
+        var revenueForTurnover = Pick(currentFigures, FinancialItem.Revenue);
+        if (averageAssets is > 0 && revenueForTurnover is not null)
+        {
+            var turnover = Math.Round(revenueForTurnover.Value / averageAssets.Value, 2);
+            AddRule("گردش دارایی‌ها", RuleStatus.Info, $"{turnover:N2} بار",
+                $"فروش {Money(revenueForTurnover)} ÷ میانگین دارایی‌ها {Money(averageAssets)}",
+                "هر واحد دارایی این مقدار فروش تولید می‌کند؛ تفسیر آن با مقایسهٔ روند و هم‌صنعت معنا دارد.");
+        }
+
+        // نسبت‌های فعالیت: گردش موجودی و وصول مطالبات
+        var inventory = Pick(currentFigures, FinancialItem.Inventory);
+        var previousInventory = previous is null ? null : Pick(previousFigures, FinancialItem.Inventory);
+        var receivables = Pick(currentFigures, FinancialItem.AccountsReceivable);
+        var previousReceivables = previous is null ? null : Pick(previousFigures, FinancialItem.AccountsReceivable);
+        var periodDays = 30 * current.PeriodMonth;
+
+        if (company.Profile != CompanyProfile.Investment)
+        {
+            var cogs = Pick(currentFigures, FinancialItem.CostOfSales);
+            if (inventory is > 0 && cogs is not null)
+            {
+                var averageInventory = previousInventory is > 0
+                    ? Math.Round((inventory.Value + previousInventory.Value) / 2, 0)
+                    : inventory.Value;
+                var turnover = Math.Round(Math.Abs(cogs.Value) / averageInventory, 2);
+                var daysOnHand = turnover > 0 ? Math.Round(periodDays / turnover, 0) : (decimal?)null;
+                AddRule("گردش موجودی کالا", RuleStatus.Info,
+                    daysOnHand is null ? $"{turnover:N2} بار" : $"{turnover:N2} بار (~{daysOnHand:N0} روز)",
+                    $"بهای تمام‌شده {Money(cogs)} ÷ میانگین موجودی {Money(averageInventory)}",
+                    "تعداد بار گردش موجودی در دوره؛ کاهش آن یعنی خواب سرمایه در انبار.");
+            }
+        }
+
+        if (receivables is > 0 && revenueForTurnover is > 0)
+        {
+            var averageReceivables = previousReceivables is > 0
+                ? Math.Round((receivables.Value + previousReceivables.Value) / 2, 0)
+                : receivables.Value;
+            var turnover = Math.Round(revenueForTurnover.Value / averageReceivables, 2);
+
+            AddRule("گردش حساب‌های دریافتنی", RuleStatus.Info, $"{turnover:N2} بار",
+                $"فروش {Money(revenueForTurnover)} ÷ میانگین دریافتنی‌ها {Money(averageReceivables)}",
+                "تعداد بار وصول مطالبات تجاری در دوره.");
+
+            if (turnover > 0)
+            {
+                var days = Math.Round(periodDays / turnover, 0);
+                var daysStatus = days <= 60 ? RuleStatus.Good : days <= 90 ? RuleStatus.Watch : RuleStatus.Bad;
+                var daysMessage = days <= 60 ? "مطالبات نسبتاً سریع وصول می‌شود."
+                    : days <= 90 ? "دورهٔ وصول در محدودهٔ مرزی؛ روند آن را پایش کنید."
+                    : "وصول مطالبات کند است؛ ریسک نقدینگی و مطالبات مشکوک را بررسی کنید.";
+                AddRule("دورهٔ وصول مطالبات", daysStatus, $"{days:N0} روز",
+                    $"{periodDays} روز دوره ÷ گردش {turnover:N2}",
+                    daysMessage);
+            }
+        }
+
         var notes = new List<string>
         {
             basis == AnalysisBasis.Consolidated
@@ -338,6 +420,9 @@ public sealed class AnalysisService
 
         if (company.Profile == CompanyProfile.Investment)
             notes.Add("برای پروفایل سرمایه‌گذاری، بهای تمام‌شده و حاشیه ناخالص محاسبه نمی‌شود.");
+
+        if (company.Profile != CompanyProfile.Investment && (inventory is null || receivables is null))
+            notes.Add("برای نسبت‌های گردش موجودی و دریافتنی، اقلام «موجودی مواد و کالا» و «حساب‌های دریافتنی تجاری» را در گزارش وارد کنید.");
 
         if (previous is null)
         {

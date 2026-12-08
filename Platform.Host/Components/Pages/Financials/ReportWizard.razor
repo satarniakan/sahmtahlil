@@ -5,7 +5,9 @@
 @using Platform.Host.Financials.Entities
 @using Platform.Host.Financials.Import
 @using Platform.Host.Financials.Import.Codal
+@using Platform.Host.Financials.Import.Tsetmc
 @using Platform.Host.Financials.Services
+@using Platform.Domain.Queries
 @inject CompanyService CompanyService
 @inject ReportService ReportService
 @inject AnalysisService AnalysisService
@@ -48,6 +50,7 @@
 
         @if (createNew)
         {
+            <SymbolLookup OnPick="PickNewInstrument" />
             <AppTextField @bind-Value="newName" Label="نام شرکت" Required="true" />
             <AppTextField @bind-Value="newSymbol" Label="نماد بورسی" Required="true" />
             <label class="form-label">صنعت</label>
@@ -234,6 +237,12 @@ else if (step == 3)
                 </div>
             </div>
 
+            <label class="form-check mb-3">
+                <input type="checkbox" class="form-check-input" checked="@codalIncludeChildren"
+                       @onchange="OnIncludeChildrenChanged" />
+                <span class="form-check-label small">شامل اطلاعیه‌های شرکت‌های زیرمجموعه</span>
+            </label>
+
             <button class="btn btn-outline-primary" disabled="@(busy || string.IsNullOrWhiteSpace(activeSymbol))" @onclick="SearchCodalAsync">
                 @if (busy)
                 {
@@ -245,6 +254,13 @@ else if (step == 3)
                 }
                 جستجو در کدال
             </button>
+
+            @if (!string.IsNullOrEmpty(codalError))
+            {
+                <div class="alert alert-danger small py-2 mt-3 mb-0">
+                    <i class="bi bi-exclamation-triangle me-1"></i>@codalError
+                </div>
+            }
 
             @if (codalSearched)
             {
@@ -260,20 +276,32 @@ else if (step == 3)
                                 <tr>
                                     <th style="width:2rem;"></th>
                                     <th>عنوان اطلاعیه</th>
+                                    <th>شرکت صادرکننده</th>
                                     <th>تاریخ ارسال</th>
                                     <th class="text-end">شماره پیگیری</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach (var letter in codalLetters)
+                                @foreach (var letter in OrderedLetters)
                                 {
                                     var item = letter;
-                                    <tr style="cursor:pointer;" @onclick="() => codalSelectedTracing = item.TracingNo">
+                                    <tr style="cursor:pointer;" @onclick="() => SelectLetter(item)">
                                         <td>
                                             <input class="form-check-input" type="radio" name="codal-letter"
                                                    checked="@(codalSelectedTracing == item.TracingNo)" />
                                         </td>
                                         <td class="small">@item.Title</td>
+                                        <td class="small">
+                                            @if (item.IssuerName is null)
+                                            {
+                                                <span class="badge bg-success-subtle text-success-emphasis">خود شرکت</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-warning-subtle text-warning-emphasis me-1">زیرمجموعه</span>
+                                                <span class="text-body-secondary">@item.IssuerName</span>
+                                            }
+                                        </td>
                                         <td class="small">@FaDigits.Digits(item.SentDate)</td>
                                         <td class="small text-end" dir="ltr">@item.TracingNo</td>
                                     </tr>
@@ -299,6 +327,14 @@ else if (step == 3)
                     <button class="btn btn-primary mt-2" disabled="@(busy || codalSelectedTracing == 0)" @onclick="FetchCodalAsync">
                         <i class="bi bi-arrow-down-circle me-1"></i>دریافت و بازبینی
                     </button>
+                    @if (codalAutoPicked && codalSelectedTracing != 0)
+                    {
+                        <div class="form-text mt-2">جدیدترین اطلاعیهٔ تلفیقی خود شرکت پیش‌انتخاب شده است؛ اگر گزارش دیگری می‌خواهید روی همان ردیف کلیک کنید.</div>
+                    }
+                    else if (codalIncludeChildren && codalSelectedTracing == 0)
+                    {
+                        <div class="form-text mt-2">در این صفحه اطلاعیهٔ خود شرکت نیست؛ صفحه‌های بعد را ببینید یا تیک «شامل زیرمجموعه» را بردارید.</div>
+                    }
                 }
             }
         </div>
@@ -467,14 +503,22 @@ else if (step == 5 && analysis is not null)
     private int codalToYear;
     private int codalToMonth = 12;
     private bool codalSearched;
+    private bool codalIncludeChildren;
+    private bool codalAutoPicked;
     private List<CodalLetter> codalLetters = new();
     private long codalSelectedTracing;
     private int codalPage = 1;
     private int codalTotal;
     private string? codalUrl;
     private string? codalTitle;
+    // خطای کدال در خود مرحله می‌ماند؛ توست ۳.۵ ثانیه‌ای برای دیدن کافی نیست
+    private string? codalError;
 
     private int CodalPages => Math.Max(1, (int)Math.Ceiling(codalTotal / 20d));
+
+    // اطلاعیه‌های خود شرکت قبل از اطلاعیه‌های زیرمجموعه نمایش داده می‌شوند
+    private IEnumerable<CodalLetter> OrderedLetters =>
+        codalLetters.OrderBy(l => l.IsSubsidiary ? 1 : 0);
 
     private List<FigureEntry> consolidated = ReportFormModel.EmptyEntries();
     private List<FigureEntry> separate = ReportFormModel.EmptyEntries();
@@ -499,6 +543,12 @@ else if (step == 5 && analysis is not null)
     private void ToggleCreateNew(ChangeEventArgs e)
     {
         createNew = e.Value is true || (e.Value?.ToString() is "true" or "True");
+    }
+
+    private void PickNewInstrument(TsetmcInstrument instrument)
+    {
+        newName = PersianSearch.Normalize(instrument.Name);
+        newSymbol = PersianSearch.Normalize(instrument.Symbol);
     }
 
     private async Task SubmitCompanyStep()
@@ -667,13 +717,25 @@ else if (step == 5 && analysis is not null)
         return RunCodalSearchAsync();
     }
 
+    private Task OnIncludeChildrenChanged(ChangeEventArgs e)
+    {
+        codalIncludeChildren = e.Value is true;
+        return codalSearched ? SearchCodalAsync() : Task.CompletedTask;
+    }
+
+    private void SelectLetter(CodalLetter letter)
+    {
+        codalSelectedTracing = letter.TracingNo;
+        codalAutoPicked = false;
+    }
+
     private Task ChangeCodalPageAsync(int delta)
     {
         codalPage = Math.Clamp(codalPage + delta, 1, CodalPages);
-        return RunCodalSearchAsync();
+        return RunCodalSearchAsync(autoPick: false);
     }
 
-    private async Task RunCodalSearchAsync()
+    private async Task RunCodalSearchAsync(bool autoPick = true)
     {
         if (string.IsNullOrWhiteSpace(activeSymbol))
         {
@@ -694,27 +756,45 @@ else if (step == 5 && analysis is not null)
         }
 
         busy = true;
+        codalError = null;
         try
         {
             var from = $"{codalFromYear}/{codalFromMonth:00}/01";
             var to = $"{codalToYear}/{codalToMonth:00}/{MonthLength(codalToYear, codalToMonth):00}";
-            var result = await Codal.SearchAsync(activeSymbol, CodalClient.LetterTypeStatements, from, to, codalPage);
+            var result = await Codal.SearchAsync(activeSymbol, CodalClient.LetterTypeStatements, from, to, codalPage, codalIncludeChildren);
 
             codalLetters = result.Letters;
             codalTotal = result.Total;
             codalSearched = true;
-            codalSelectedTracing = 0;
+
+            // پیش‌انتخاب فقط از اطلاعیه‌های خود شرکت؛ اطلاعیهٔ زیرمجموعه هرگز خودکار انتخاب نمی‌شود
+            if (autoPick)
+            {
+                var own = OrderedLetters.Where(l => !l.IsSubsidiary).ToList();
+                var preferred = own.FirstOrDefault(l => l.Title.Contains("تلفیقی", StringComparison.Ordinal))
+                                ?? own.FirstOrDefault();
+                codalSelectedTracing = preferred?.TracingNo ?? 0;
+                codalAutoPicked = preferred is not null;
+            }
+            else
+            {
+                codalSelectedTracing = 0;
+                codalAutoPicked = false;
+            }
+
             ToastService.ShowInfo(result.Total == 0
                 ? "در این بازه اطلاعیه‌ای پیدا نشد."
                 : $"{FaDigits.Digits(result.Total.ToString())} اطلاعیه پیدا شد؛ گزارش موردنظر را انتخاب کنید.");
         }
         catch (CodalException ex)
         {
+            codalError = ex.Message;
             ToastService.ShowError(ex.Message);
         }
         catch (Exception ex)
         {
-            ToastService.ShowError($"جستجوی کدال ناموفق بود: {ex.Message}");
+            codalError = $"جستجوی کدال ناموفق بود: {ex.Message}";
+            ToastService.ShowError(codalError);
         }
         finally
         {
@@ -732,6 +812,7 @@ else if (step == 5 && analysis is not null)
         }
 
         busy = true;
+        codalError = null;
         try
         {
             var statements = await Codal.FetchStatementsAsync(letter.Url);
@@ -791,11 +872,13 @@ else if (step == 5 && analysis is not null)
         }
         catch (CodalException ex)
         {
+            codalError = ex.Message;
             ToastService.ShowError(ex.Message);
         }
         catch (Exception ex)
         {
-            ToastService.ShowError($"دریافت گزارش از کدال ناموفق بود: {ex.Message}");
+            codalError = $"دریافت گزارش از کدال ناموفق بود: {ex.Message}";
+            ToastService.ShowError(codalError);
         }
         finally
         {

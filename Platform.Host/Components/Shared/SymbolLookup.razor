@@ -1,0 +1,109 @@
+@* Platform.Host/Components/Shared/SymbolLookup.razor *@
+@using Platform.Domain.Queries
+@using Platform.Host.Financials.Import.Tsetmc
+@inject TsetmcClient Tsetmc
+
+<div class="mb-3">
+    <label class="form-label">@Label</label>
+    <div class="input-group">
+        <input class="form-control" value="@query" @oninput="OnInput"
+               placeholder="@Placeholder" autocomplete="off" />
+        @if (busy)
+        {
+            <span class="input-group-text">
+                <span class="spinner-border spinner-border-sm"></span>
+            </span>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <div class="alert alert-warning small py-1 px-2 mt-2 mb-0">@error</div>
+    }
+
+    @if (results.Count > 0)
+    {
+        <div class="list-group mt-2" style="max-height: 260px; overflow-y: auto;">
+            @foreach (var item in results)
+            {
+                var instrument = item;
+                <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 gap-2"
+                        @onclick="() => PickAsync(instrument)">
+                    <span class="small">@instrument.Name</span>
+                    <span class="badge bg-secondary" dir="ltr">@instrument.Symbol</span>
+                </button>
+            }
+        </div>
+        <div class="form-text">با انتخاب هر ردیف، نام و نماد خودکار پر می‌شود.</div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "جستجوی شرکت در بورس (نام یا نماد)";
+    [Parameter] public string Placeholder { get; set; } = "بخشی از نام شرکت یا نماد؛ مثال: فولاد مبارکه";
+    [Parameter] public EventCallback<TsetmcInstrument> OnPick { get; set; }
+
+    private string query = "";
+    private List<TsetmcInstrument> results = [];
+    private bool busy;
+    private string? error;
+    private CancellationTokenSource? pending;
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        query = e.Value?.ToString() ?? "";
+
+        pending?.Cancel();
+        pending = null;
+        error = null;
+        results = [];
+        busy = false;
+
+        if (PersianSearch.Normalize(query).Trim().Length < 2)
+            return;
+
+        var cts = pending = new CancellationTokenSource();
+        try
+        {
+            // تایپ پشت سر هم نباید هر حرف یک درخواست بفرستد
+            await Task.Delay(450, cts.Token);
+            busy = true;
+            StateHasChanged();
+
+            var items = await Tsetmc.SearchAsync(query, cts.Token);
+            if (!cts.IsCancellationRequested)
+                results = items;
+        }
+        catch (OperationCanceledException)
+        {
+            // جستجوی جدیدتری شروع شده است
+        }
+        catch (Exception ex)
+        {
+            if (!cts.IsCancellationRequested)
+                error = ex.Message;
+        }
+        finally
+        {
+            if (!cts.IsCancellationRequested)
+                busy = false;
+        }
+    }
+
+    private async Task PickAsync(TsetmcInstrument instrument)
+    {
+        pending?.Cancel();
+        pending = null;
+        busy = false;
+        query = instrument.Symbol;
+        results = [];
+        error = null;
+        await OnPick.InvokeAsync(instrument);
+    }
+
+    public void Dispose()
+    {
+        pending?.Cancel();
+        pending = null;
+    }
+}

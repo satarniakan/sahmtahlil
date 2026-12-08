@@ -39,6 +39,9 @@ public sealed class CodalExcelParser
         [FinancialItem.CurrentAssets] = ["جمع داراییهای جاری", "جمع دارایی های جاری"],
         [FinancialItem.NonCurrentAssets] = ["جمع داراییهای غیرجاری", "جمع دارایی های غیرجاری"],
         [FinancialItem.Cash] = ["موجودی نقد"],
+        [FinancialItem.Inventory] = ["موجودی مواد و کالا", "موجودی کالا"],
+        [FinancialItem.AccountsReceivable] =
+            ["حساب‌های دریافتنی تجاری", "حساب های دریافتنی تجاری", "دریافتنی‌های تجاری", "دریافتنی های تجاری"],
         [FinancialItem.TotalLiabilities] = ["جمع بدهیها", "جمع بدهی ها"],
         [FinancialItem.CurrentLiabilities] = ["جمع بدهیهای جاری", "جمع بدهی های جاری"],
         [FinancialItem.TotalEquity] = ["جمع حقوق مالکانه", "جمع حقوق صاحبان سهام"],

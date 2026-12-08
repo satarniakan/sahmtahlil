@@ -22,6 +22,9 @@ public sealed class CodalLetter
     public string Title { get; init; } = "";
     public string SentDate { get; init; } = "";
     public string? Url { get; init; }
+    /// <summary>نام شرکت زیرمجموعه اگر اطلاعیه مال زیرمجموعه باشد؛ برای اطلاعیهٔ خود شرکت null.</summary>
+    public string? IssuerName { get; init; }
+    public bool IsSubsidiary => IssuerName is not null;
 }
 
 public sealed class CodalSearchResult
@@ -86,31 +89,34 @@ public sealed class CodalClient
 
     public CodalClient()
     {
-        var handler = new SocketsHttpHandler
-        {
-            UseProxy = false,
-            AllowAutoRedirect = true,
-            AutomaticDecompression = DecompressionMethods.All,
-            ConnectTimeout = TimeSpan.FromSeconds(20)
-        };
+        var handler = PinnedDnsConnector.CreateHandler(FallbackIps);
         _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(60) };
         _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36");
         _http.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "fa-IR,fa;q=0.9,en;q=0.8");
     }
 
+    // DNS شبکهٔ داخلی برای دامنه‌های کدال در بازه‌هایی کامل از کار می‌افتد؛
+    // این IPها فقط در همان حالت جایگزین می‌شوند.
+    private static readonly Dictionary<string, string> FallbackIps = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["www.codal.ir"] = "185.117.205.17",
+        ["search.codal.ir"] = "185.117.204.15"
+    };
+
     public const int LetterTypeStatements = 6;
     public const int LetterTypeMonthlyActivity = 58;
 
     public async Task<CodalSearchResult> SearchAsync(
-        string symbol, int letterType, string? fromDate, string? toDate, int pageNumber = 1, CancellationToken ct = default)
+        string symbol, int letterType, string? fromDate, string? toDate,
+        int pageNumber = 1, bool includeChildren = true, CancellationToken ct = default)
     {
         var query = new Dictionary<string, string?>
         {
             ["Audited"] = "true",
             ["AuditorRef"] = "-1",
             ["Category"] = "-1",
-            ["Childs"] = "true",
+            ["Childs"] = includeChildren ? "true" : "false",
             ["CompanyState"] = "-1",
             ["CompanyType"] = "-1",
             ["Consolidatable"] = "true",
@@ -156,20 +162,34 @@ public sealed class CodalClient
                 {
                     if (x.ValueKind != JsonValueKind.Object)
                         continue;
+                    var title = Str(x, "Title");
                     letters.Add(new CodalLetter
                     {
                         TracingNo = Str(x, "TracingNo") is { Length: > 0 } tn && long.TryParse(tn, out var tl) ? tl : 0,
                         Symbol = Str(x, "Symbol"),
                         CompanyName = Str(x, "CompanyName"),
-                        Title = Str(x, "Title"),
+                        Title = title,
                         SentDate = Str(x, "SentDateTime"),
-                        Url = Str(x, "Url") is { Length: > 0 } u ? u : null
+                        Url = Str(x, "Url") is { Length: > 0 } u ? u : null,
+                        IssuerName = ExtractIssuer(title)
                     });
                 }
             }
 
             return new CodalSearchResult { Total = total, Letters = letters };
         }
+    }
+
+    /// <summary>
+    /// کدال اطلاعیهٔ زیرمجموعه را با نماد و نام شرکت مادر برمی‌گرداند و تنها نشانه،
+    /// نام زیرمجموعه در انتهای عنوان داخل پرانتز است: «...(شرکت کانی سازان کیمیا)».
+    /// </summary>
+    private static readonly Regex SubsidiarySuffix = new(@"\(شرکت[^()]*\)\s*$", RegexOptions.Compiled);
+
+    private static string? ExtractIssuer(string title)
+    {
+        var match = SubsidiarySuffix.Match(title);
+        return match.Success ? match.Value.Trim('(', ')', ' ') : null;
     }
 
     /// <summary>

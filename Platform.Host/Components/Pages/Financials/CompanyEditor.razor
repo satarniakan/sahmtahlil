@@ -4,7 +4,9 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "financials.manage")]
 @using Platform.Host.Financials.Entities
+@using Platform.Host.Financials.Import.Tsetmc
 @using Platform.Host.Financials.Services
+@using Platform.Domain.Queries
 @inject CompanyService CompanyService
 @inject NavigationManager NavigationManager
 @inject Platform.Host.Services.ToastService ToastService
@@ -32,6 +34,7 @@ else if (model is not null)
 
             <div class="card-panel mb-3">
                 <h6 class="form-section-title"><i class="bi bi-building"></i>اطلاعات شرکت</h6>
+                <SymbolLookup OnPick="PickInstrument" />
                 <AppTextField @bind-Value="model.Name" Label="نام شرکت" Required="true" />
                 <AppTextField @bind-Value="model.Symbol" Label="نماد بورسی" Required="true" Hint="مثال: فولاد" />
                 <label class="form-label">صنعت</label>
@@ -85,6 +88,15 @@ else
 
         model = await CompanyService.GetAsync(Id.Value);
         notFound = model is null;
+    }
+
+    private void PickInstrument(TsetmcInstrument instrument)
+    {
+        if (model is null)
+            return;
+
+        model.Name = PersianSearch.Normalize(instrument.Name);
+        model.Symbol = PersianSearch.Normalize(instrument.Symbol);
     }
 
     private async Task SaveAsync()

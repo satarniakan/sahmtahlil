@@ -26,6 +26,8 @@ public enum FinancialItem
     CurrentLiabilities = 26,
     TotalEquity = 27,
     ShareCapital = 28,
+    Inventory = 29,
+    AccountsReceivable = 30,
 
     // جریان‌های نقدی
     OperatingCashFlow = 41,
@@ -58,6 +60,8 @@ public static class FinancialItems
         new(FinancialItem.CurrentAssets, "جمع دارایی‌های جاری", BalanceSection),
         new(FinancialItem.NonCurrentAssets, "جمع دارایی‌های غیرجاری", BalanceSection),
         new(FinancialItem.Cash, "موجودی نقد", BalanceSection),
+        new(FinancialItem.Inventory, "موجودی مواد و کالا", BalanceSection),
+        new(FinancialItem.AccountsReceivable, "حساب‌های دریافتنی تجاری", BalanceSection),
         new(FinancialItem.TotalLiabilities, "جمع بدهی‌ها", BalanceSection),
         new(FinancialItem.CurrentLiabilities, "جمع بدهی‌های جاری", BalanceSection),
         new(FinancialItem.TotalEquity, "جمع حقوق مالکانه", BalanceSection),
