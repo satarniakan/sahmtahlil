@@ -100,7 +100,7 @@
     "//": "ظپط¹ط§ظ„â€Œط³ط§ط²غŒ LocalFileStorage (ظ„ط§غŒظ‡â€ŒغŒ Infrastructure/Services) ط¯ط± ظ…ط­غŒط·â€Œظ‡ط§غŒ Local/Development ط§ط³طھظپط§ط¯ظ‡ ظ…غŒâ€Œط´ظˆط¯ط› ظ…ظ‚ط¯ط§ط±â€Œظ‡ط§غŒ ط®ط§ظ„غŒ ط¨ط±ط§غŒ LocalFileStorage ط¯ط± ظ…ط­غŒط·â€Œظ‡ط§غŒ ظˆط§ظ‚ط¹غŒ ظ‚ط§ط¨ظ„ طھظ†ط¸غŒظ… ط§ط³طھ.",
     "RootPath": "AppData",
     "MaxFileSizeBytes": "52428800",
-    "AllowedExtensions": "jpg,jpeg,png,gif,bmp,webp,mp3,mp4,pdf,docx,xlsx,pptx,zip"
+    "AllowedExtensions": "jpg,jpeg,png,gif,bmp,webp,mp3,mp4,pdf,docx,xls,xlsx,pptx,zip"
   }
 }
 

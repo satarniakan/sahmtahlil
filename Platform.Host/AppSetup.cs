@@ -3,16 +3,24 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Domain.Identity;
 using Platform.Domain.Interfaces;
 using Platform.Host.Components.Layout;
+using Platform.Host.Financials.Data;
+using Platform.Host.Financials.Import;
+using Platform.Host.Financials.Import.Codal;
+using Platform.Host.Financials.Services;
+using Platform.Infrastructure.Data;
 
 namespace Platform.Host;
 
 /// <summary>
-/// کاتالوگ مجوزهای میزبان نمونه. عمداً خالی است: مجوزها مال دامنه‌اند و هر پروژه
-/// مال خودش را اینجا ثبت می‌کند. الگو: <c>new("orders.manage", "مدیریت سفارش‌ها", "سفارش‌ها")</c>.
+/// کاتالوگ مجوزهای میزبان. مجوزها مال دامنه‌اند و هر پروژه مال خودش را اینجا ثبت می‌کند.
 /// </summary>
 public sealed class AppPermissionCatalog : IPermissionCatalog
 {
-    public IReadOnlyList<PermissionDescriptor> All { get; } = [];
+    public IReadOnlyList<PermissionDescriptor> All { get; } =
+    [
+        new("financials.view", "مشاهده شرکت‌ها و گزارش‌ها", "تحلیل مالی"),
+        new("financials.manage", "ثبت و ویرایش شرکت‌ها و گزارش‌ها", "تحلیل مالی")
+    ];
 }
 
 /// <summary>
@@ -69,6 +77,11 @@ public sealed class AppNavProvider : INavProvider
 {
     public IReadOnlyList<NavItem> GetRootItems() =>
     [
+        // تحلیل مالی گزارش‌های شرکت‌ها
+        NavItem.Group("تحلیل مالی", "bi-graph-up-arrow",
+            NavItem.Link("شرکت‌ها", "companies", "bi-building", "financials.view"),
+            NavItem.Link("فعالیت ماهانه", "activities", "bi-calendar-month", "financials.view")),
+
         // مدیریت کاربران، مجوزها و پیام‌رسانی
         NavItem.Group("مدیریت", "bi-shield-lock",
             NavItem.Link("کاربران", "admin/users", "bi-people", Roles.Admin),
@@ -112,6 +125,21 @@ public static class AppSetup
         services.AddSingleton<INavProvider, AppNavProvider>();
         // سیاست فایل با TryAdd تا پروژهٔ مصرف‌کننده بتواند قبل از/بعد از این پیش‌فرض را ثبت کند
         services.TryAddSingleton<IFileAccessPolicy, OwnerOrAdminFileAccessPolicy>();
+
+        // ماژول دامنه: شرکت‌ها و گزارش‌های دوره‌ای
+        services.AddSingleton<IPlatformModule, FinancialsModule>();
+        services.AddScoped<ICompanyRepository, CompanyRepository>();
+        services.AddScoped<IPeriodReportRepository, PeriodReportRepository>();
+        services.AddScoped<IPeriodActivityRepository, PeriodActivityRepository>();
+        services.AddScoped<IFinancialsUnitOfWork, FinancialsUnitOfWork>();
+        services.AddScoped<CompanyService>();
+        services.AddScoped<ReportService>();
+        services.AddScoped<AnalysisService>();
+        services.AddScoped<ActivityService>();
+        services.AddScoped<ActivityAnalysisService>();
+        services.AddSingleton<CodalExcelParser>();
+        services.AddSingleton<CodalClient>();
+
         return services;
     }
 }

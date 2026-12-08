@@ -1,0 +1,937 @@
+@* Platform.Host/Components/Pages/Financials/ReportWizard.razor *@
+@page "/wizard"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "financials.manage")]
+@using Platform.Host.Financials.Entities
+@using Platform.Host.Financials.Import
+@using Platform.Host.Financials.Import.Codal
+@using Platform.Host.Financials.Services
+@inject CompanyService CompanyService
+@inject ReportService ReportService
+@inject AnalysisService AnalysisService
+@inject CodalExcelParser Parser
+@inject CodalClient Codal
+@inject NavigationManager NavigationManager
+@inject Platform.Host.Services.ToastService ToastService
+<PageTitle>ثبت و تحلیل گزارش</PageTitle>
+
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="mb-1">ثبت و تحلیل گزارش</h3>
+        <div class="text-body-secondary small">شرکت ← پروفایل ← دوره ← فایل ← بازبینی ← تحلیل</div>
+    </div>
+    <a href="/companies" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-right me-1"></i>بازگشت به شرکت‌ها
+    </a>
+</div>
+
+<div class="card-panel mb-3 py-2">
+    <div class="d-flex flex-wrap gap-2 small">
+        @for (var i = 0; i < StepTitles.Length; i++)
+        {
+            var index = i;
+            <span class="badge @(step == index ? "bg-primary" : step > index ? "bg-success" : "bg-secondary-subtle text-secondary-emphasis")">
+                @(index + 1). @StepTitles[index]
+            </span>
+        }
+    </div>
+</div>
+
+@if (step == 0)
+{
+    <div class="card-panel mb-3">
+        <h6 class="form-section-title"><i class="bi bi-building"></i>شرکت</h6>
+        <label class="form-check mb-2">
+            <input type="checkbox" class="form-check-input" checked="@createNew" @onchange="ToggleCreateNew" />
+            <span class="form-check-label">شرکت جدید است (در سامانه نیست)</span>
+        </label>
+
+        @if (createNew)
+        {
+            <AppTextField @bind-Value="newName" Label="نام شرکت" Required="true" />
+            <AppTextField @bind-Value="newSymbol" Label="نماد بورسی" Required="true" />
+            <label class="form-label">صنعت</label>
+            <select class="form-select mb-3" @bind="newIndustry">
+                <option value="">— انتخاب صنعت —</option>
+                @foreach (var option in IndustryCatalog.All)
+                {
+                    <option value="@option.Title">@option.Title</option>
+                }
+            </select>
+        }
+        else
+        {
+            <label class="form-label">شرکت</label>
+            <select class="form-select" @bind="selectedCompanyId">
+                <option value="0">— انتخاب کنید —</option>
+                @foreach (var option in companies)
+                {
+                    <option value="@option.Id">@option.Display</option>
+                }
+            </select>
+        }
+    </div>
+
+    <button class="btn btn-primary" disabled="@busy" @onclick="SubmitCompanyStep">
+        مرحله بعد <i class="bi bi-arrow-left ms-1"></i>
+    </button>
+}
+else if (step == 1)
+{
+    <div class="card-panel mb-3">
+        <h6 class="form-section-title"><i class="bi bi-diagram-3"></i>پروفایل شرکت: @activeCompanyName</h6>
+        <div class="text-body-secondary small mb-3">اگر مطمئن نیستید: محصول تولید می‌کند یا فقط می‌خرد و می‌فروشد؟ درآمد اصلی‌اش از فروش کالاست یا از سود سرمایه‌گذاری‌ها؟</div>
+
+        @foreach (var option in CompanyProfileInfo.All)
+        {
+            var profileOption = option;
+            <label class="card-panel d-block p-3 mb-2 @(profile == profileOption ? "border border-primary" : "")" style="cursor:pointer;">
+                <input type="radio" name="company-profile" checked="@(profile == profileOption)"
+                       @onchange="() => profile = profileOption" class="form-check-input me-2" />
+                <strong>@profileOption.Title()</strong>
+                <span class="text-body-secondary small d-block mt-1">@profileOption.Description()</span>
+            </label>
+        }
+
+        @if (suggestion != profile)
+        {
+            <div class="alert alert-info small py-2">
+                پیشنهاد سیستم بر اساس نام و صنعت: <strong>@suggestion.Title()</strong>
+                <button class="btn btn-sm btn-outline-primary ms-2" @onclick="() => profile = suggestion">همین را بگذار</button>
+            </div>
+        }
+    </div>
+
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary" @onclick="() => step = 0">مرحله قبل</button>
+        <button class="btn btn-primary" disabled="@busy" @onclick="SubmitProfileStep">
+            مرحله بعد <i class="bi bi-arrow-left ms-1"></i>
+        </button>
+    </div>
+}
+else if (step == 2)
+{
+    <div class="card-panel mb-3">
+        <h6 class="form-section-title"><i class="bi bi-calendar3"></i>دوره گزارش</h6>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label">نوع گزارش</label>
+                <select class="form-select" @bind="periodType" @bind:after="NormalizeMonth">
+                    @foreach (var type in PeriodTypeInfo.All)
+                    {
+                        <option value="@type">@type.Title()</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-4">
+                <AppNumberField TValue="int" @bind-Value="periodYear" Label="سال مالی (جلالی)" Required="true" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">ماه پایان دوره</label>
+                <select class="form-select" @bind="periodMonth">
+                    @foreach (var month in periodType.ValidEndMonths())
+                    {
+                        <option value="@month">@FaDigits.Digits($"{month:00}")</option>
+                    }
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary" @onclick="() => step = 1">مرحله قبل</button>
+        <button class="btn btn-primary" @onclick="SubmitPeriodStep">
+            مرحله بعد <i class="bi bi-arrow-left ms-1"></i>
+        </button>
+    </div>
+}
+else if (step == 3)
+{
+    <div class="card-panel mb-3">
+        <h6 class="form-section-title"><i class="bi bi-inboxes"></i>منبع گزارش</h6>
+        <div class="d-flex flex-wrap gap-3">
+            <label class="form-check mb-0">
+                <input class="form-check-input" type="radio" name="source-mode"
+                       checked="@(sourceMode == WizardSource.File)" @onchange="() => sourceMode = WizardSource.File" />
+                <span class="form-check-label">بارگذاری فایل اکسل</span>
+            </label>
+            <label class="form-check mb-0">
+                <input class="form-check-input" type="radio" name="source-mode"
+                       checked="@(sourceMode == WizardSource.Codal)" @onchange="() => sourceMode = WizardSource.Codal" />
+                <span class="form-check-label">دریافت از کدال</span>
+            </label>
+        </div>
+    </div>
+
+    @if (sourceMode == WizardSource.File)
+    {
+        <div class="card-panel mb-3">
+            <h6 class="form-section-title"><i class="bi bi-file-earmark-arrow-up"></i>بارگذاری فایل گزارش</h6>
+            <div class="text-body-secondary small mb-3">فایل اکسل کدال (xls یا xlsx). فایل‌های قدیمی کدال که پسوند xls دارند هم پشتیبانی می‌شوند.</div>
+
+            <label class="btn btn-outline-secondary mb-2">
+                <i class="bi bi-paperclip me-1"></i>انتخاب فایل
+                <InputFile accept=".xls,.xlsx" OnChange="OnFileSelected" style="display:none;" />
+            </label>
+
+            @if (fileBytes is not null)
+            {
+                <div class="alert alert-success small py-2 mb-0">
+                    فایل انتخاب شد: <strong>@fileName</strong> (@(Math.Round(fileBytes.Length / 1024d / 1024d, 1)) مگابایت)
+                </div>
+            }
+        </div>
+
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-secondary" @onclick="() => step = 2">مرحله قبل</button>
+            <button class="btn btn-primary" disabled="@(busy || fileBytes is null)" @onclick="ParseAndReviewAsync">
+                خواندن و بازبینی <i class="bi bi-arrow-left ms-1"></i>
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="card-panel mb-3">
+            <h6 class="form-section-title"><i class="bi bi-cloud-arrow-down"></i>دریافت از کدال: @activeCompanyName</h6>
+            <div class="text-body-secondary small mb-3">
+                اطلاعیه‌های کدال با نماد <strong>@activeSymbol</strong> در بازهٔ انتخابی جستجو می‌شود؛ سپس گزارش موردنظر را تأیید و دریافت می‌کنید.
+                این مسیر به دسترسی اینترنت از داخل ایران نیاز دارد. گزارش فعالیت ماهانه در گام بعدی جداگانه تحلیل خواهد شد.
+            </div>
+
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-md-3">
+                    <label class="form-label">نوع گزارش</label>
+                    <select class="form-select" @bind="codalKind">
+                        <option value="statements">صورت‌های مالی</option>
+                        <option value="activity" disabled>فعالیت ماهانه (به‌زودی)</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">از (ارسال اطلاعیه)</label>
+                    <div class="d-flex gap-2">
+                        <input class="form-control" type="number" min="1300" max="1500" @bind="codalFromYear" dir="ltr" />
+                        <select class="form-select" @bind="codalFromMonth">
+                            @for (var m = 1; m <= 12; m++)
+                            {
+                                var month = m;
+                                <option value="@month">@FaDigits.Digits($"{month:00}")</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">تا</label>
+                    <div class="d-flex gap-2">
+                        <input class="form-control" type="number" min="1300" max="1500" @bind="codalToYear" dir="ltr" />
+                        <select class="form-select" @bind="codalToMonth">
+                            @for (var m = 1; m <= 12; m++)
+                            {
+                                var month = m;
+                                <option value="@month">@FaDigits.Digits($"{month:00}")</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <button class="btn btn-outline-primary" disabled="@(busy || string.IsNullOrWhiteSpace(activeSymbol))" @onclick="SearchCodalAsync">
+                @if (busy)
+                {
+                    <span class="spinner-border spinner-border-sm me-1"></span>
+                }
+                else
+                {
+                    <i class="bi bi-search me-1"></i>
+                }
+                جستجو در کدال
+            </button>
+
+            @if (codalSearched)
+            {
+                @if (codalLetters.Count == 0)
+                {
+                    <div class="alert alert-info small py-2 mt-3 mb-0">در این بازه اطلاعیه‌ای با این مشخصات پیدا نشد.</div>
+                }
+                else
+                {
+                    <div class="table-responsive mt-3">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th style="width:2rem;"></th>
+                                    <th>عنوان اطلاعیه</th>
+                                    <th>تاریخ ارسال</th>
+                                    <th class="text-end">شماره پیگیری</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var letter in codalLetters)
+                                {
+                                    var item = letter;
+                                    <tr style="cursor:pointer;" @onclick="() => codalSelectedTracing = item.TracingNo">
+                                        <td>
+                                            <input class="form-check-input" type="radio" name="codal-letter"
+                                                   checked="@(codalSelectedTracing == item.TracingNo)" />
+                                        </td>
+                                        <td class="small">@item.Title</td>
+                                        <td class="small">@FaDigits.Digits(item.SentDate)</td>
+                                        <td class="small text-end" dir="ltr">@item.TracingNo</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2 mt-2">
+                        <button class="btn btn-sm btn-outline-secondary" disabled="@(busy || codalPage <= 1)"
+                                @onclick="() => ChangeCodalPageAsync(-1)">
+                            صفحه قبل
+                        </button>
+                        <span class="small">
+                            صفحه @FaDigits.Digits(codalPage.ToString()) از @FaDigits.Digits(CodalPages.ToString())
+                        </span>
+                        <button class="btn btn-sm btn-outline-secondary" disabled="@(busy || codalPage >= CodalPages)"
+                                @onclick="() => ChangeCodalPageAsync(1)">
+                            صفحه بعد
+                        </button>
+                    </div>
+
+                    <button class="btn btn-primary mt-2" disabled="@(busy || codalSelectedTracing == 0)" @onclick="FetchCodalAsync">
+                        <i class="bi bi-arrow-down-circle me-1"></i>دریافت و بازبینی
+                    </button>
+                }
+            }
+        </div>
+
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-secondary" @onclick="() => step = 2">مرحله قبل</button>
+        </div>
+    }
+}
+else if (step == 4 && parsed is not null)
+{
+    <div class="card-panel mb-3">
+        <h6 class="form-section-title"><i class="bi bi-clipboard-check"></i>بازبینی استخراج</h6>
+        <div class="small mb-2">
+            دورهٔ شناسایی‌شده: <strong>@FaDigits.PeriodLabel(periodType, periodYear, periodMonth)</strong>
+            <button class="btn btn-link btn-sm" @onclick="() => step = 2">تغییر دوره</button>
+        </div>
+        @if (codalTitle is not null)
+        {
+            <div class="small mb-2">منبع: کدال — <strong>@codalTitle</strong></div>
+        }
+        <div class="small text-body-secondary mb-2">واحد مبالغ: میلیون ریال (سود هر سهم: ریال). مقادیر استخراج‌شده را بررسی و در صورت نیاز تصحیح کنید.</div>
+
+        <label class="form-label">مبنای تحلیل</label>
+        <div class="d-flex gap-3 mb-2">
+            <label class="form-check mb-0">
+                <input class="form-check-input" type="radio" name="basis" checked="@(basis == AnalysisBasis.Consolidated)"
+                       @onchange="() => basis = AnalysisBasis.Consolidated" />
+                <span class="form-check-label">تلفیقی</span>
+            </label>
+            <label class="form-check mb-0">
+                <input class="form-check-input" type="radio" name="basis" checked="@(basis == AnalysisBasis.Separate)"
+                       @onchange="() => basis = AnalysisBasis.Separate" />
+                <span class="form-check-label">غیرتلفیقی</span>
+            </label>
+        </div>
+
+        @foreach (var warning in parsed.Warnings)
+        {
+            <div class="alert alert-warning small py-2">@warning</div>
+        }
+    </div>
+
+    <FiguresEditor Title="صورت‌های تلفیقی" Entries="consolidated" Profile="profile" />
+    <FiguresEditor Title="صورت‌های غیرتلفیقی" Entries="separate" Profile="profile" />
+
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary" @onclick="() => step = 3">مرحله قبل</button>
+        <button class="btn btn-primary" disabled="@busy" @onclick="SaveAndAnalyzeAsync">
+            <i class="bi bi-magic me-1"></i>ذخیره و تحلیل
+        </button>
+    </div>
+}
+else if (step == 5 && analysis is not null)
+{
+    <div class="card-panel mb-3">
+        <h6 class="form-section-title"><i class="bi bi-graph-up-arrow"></i>نتیجهٔ تحلیل: @analysis.CompanyName</h6>
+        <div class="small text-body-secondary mb-3">
+            دوره: <strong>@analysis.PeriodLabel</strong> · پروفایل: <strong>@analysis.Profile.Title()</strong>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>شاخص</th>
+                        <th class="text-end">دوره جاری</th>
+                        <th class="text-end">دوره قبل</th>
+                        <th class="text-end">تغییر</th>
+                        <th class="text-end">پیش‌بینی دوره بعد</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in analysis.Metrics)
+                    {
+                        <tr>
+                            <td>@row.Title</td>
+                            <td class="text-end" dir="ltr">@Format(row.Current, row.IsPercent)</td>
+                            <td class="text-end" dir="ltr">@Format(row.Previous, row.IsPercent)</td>
+                            <td class="text-end" dir="ltr">
+                                @(row.ChangePercent is null ? "—" : $"{(row.ChangePercent >= 0 ? "+" : "")}{row.ChangePercent:N1}٪")
+                            </td>
+                            <td class="text-end" dir="ltr">@Format(row.Forecast, row.IsPercent)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <h6 class="form-section-title mt-3"><i class="bi bi-check2-square"></i>قوانین تحلیل</h6>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>قاعده</th>
+                        <th class="text-end">نتیجه</th>
+                        <th>وضعیت</th>
+                        <th>منبع (کدام دو عدد)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var rule in analysis.Rules)
+                    {
+                        <tr>
+                            <td>
+                                @rule.Title
+                                <div class="small text-body-secondary">@rule.Message</div>
+                            </td>
+                            <td class="text-end" dir="ltr">@rule.Value</td>
+                            <td><span class="badge @StatusClass(rule.Status)">@StatusTitle(rule.Status)</span></td>
+                            <td class="small text-body-secondary">@rule.Source</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <ul class="small text-body-secondary mb-0 ps-3">
+            @foreach (var note in analysis.Notes)
+            {
+                <li>@note</li>
+            }
+        </ul>
+    </div>
+
+    <div class="d-flex gap-2">
+        <a href="/companies/@activeCompanyId" class="btn btn-primary">مشاهده شرکت</a>
+        <button class="btn btn-outline-secondary" @onclick="ResetForNextReport">ثبت گزارش بعدی</button>
+    </div>
+}
+
+@code {
+    private static readonly string[] StepTitles = ["شرکت", "پروفایل", "دوره", "فایل", "بازبینی", "تحلیل"];
+
+    [SupplyParameterFromQuery] public int? Company { get; set; }
+
+    private int step;
+    private bool busy;
+
+    private List<CompanyOption> companies = new();
+    private int selectedCompanyId;
+    private bool createNew;
+    private string newName = "";
+    private string newSymbol = "";
+    private string? newIndustry;
+
+    private int activeCompanyId;
+    private string activeCompanyName = "";
+    private string? activeIndustry;
+    private string activeSymbol = "";
+    private CompanyProfile profile = CompanyProfile.Production;
+
+    private PeriodType periodType = PeriodType.Monthly;
+    private int periodYear;
+    private int periodMonth;
+
+    private byte[]? fileBytes;
+    private string? fileName;
+    private string? contentType;
+    private ParsedCodalFile? parsed;
+
+    private WizardSource sourceMode = WizardSource.File;
+    private string codalKind = "statements";
+    private int codalFromYear;
+    private int codalFromMonth = 1;
+    private int codalToYear;
+    private int codalToMonth = 12;
+    private bool codalSearched;
+    private List<CodalLetter> codalLetters = new();
+    private long codalSelectedTracing;
+    private int codalPage = 1;
+    private int codalTotal;
+    private string? codalUrl;
+    private string? codalTitle;
+
+    private int CodalPages => Math.Max(1, (int)Math.Ceiling(codalTotal / 20d));
+
+    private List<FigureEntry> consolidated = ReportFormModel.EmptyEntries();
+    private List<FigureEntry> separate = ReportFormModel.EmptyEntries();
+    private AnalysisBasis basis = AnalysisBasis.Consolidated;
+
+    private AnalysisResult? analysis;
+
+    private CompanyProfile suggestion =>
+        CompanyProfileInfo.Guess(activeCompanyName, activeIndustry);
+
+    protected override async Task OnInitializedAsync()
+    {
+        companies = await CompanyService.ListAsync();
+        (periodYear, periodMonth) = FaDigits.TodayJalali();
+        codalFromYear = periodYear;
+        codalToYear = periodYear;
+        codalToMonth = periodMonth;
+        if (Company is > 0)
+            selectedCompanyId = Company.Value;
+    }
+
+    private void ToggleCreateNew(ChangeEventArgs e)
+    {
+        createNew = e.Value is true || (e.Value?.ToString() is "true" or "True");
+    }
+
+    private async Task SubmitCompanyStep()
+    {
+        busy = true;
+        try
+        {
+            if (createNew)
+            {
+                if (string.IsNullOrWhiteSpace(newName) || string.IsNullOrWhiteSpace(newSymbol))
+                {
+                    ToastService.ShowError("نام و نماد شرکت را وارد کنید.");
+                    return;
+                }
+
+                var form = new CompanyFormModel
+                {
+                    Name = newName,
+                    Symbol = newSymbol,
+                    Industry = newIndustry,
+                    Profile = CompanyProfileInfo.Guess(newName, newIndustry)
+                };
+                activeCompanyId = await CompanyService.SaveAsync(form);
+                activeCompanyName = form.Name.Trim();
+                activeIndustry = form.Industry;
+                activeSymbol = form.Symbol.Trim();
+                profile = form.Profile;
+                companies = await CompanyService.ListAsync();
+            }
+            else
+            {
+                if (selectedCompanyId <= 0)
+                {
+                    ToastService.ShowError("یک شرکت انتخاب کنید.");
+                    return;
+                }
+
+                var company = await CompanyService.GetAsync(selectedCompanyId);
+                if (company is null)
+                {
+                    ToastService.ShowError("شرکت پیدا نشد.");
+                    return;
+                }
+
+                activeCompanyId = company.Id;
+                activeCompanyName = company.Name;
+                activeIndustry = company.Industry;
+                activeSymbol = company.Symbol;
+                profile = company.Profile;
+            }
+
+            step = 1;
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task SubmitProfileStep()
+    {
+        busy = true;
+        try
+        {
+            await CompanyService.UpdateProfileAsync(activeCompanyId, profile);
+            step = 2;
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void NormalizeMonth()
+    {
+        var valid = periodType.ValidEndMonths();
+        if (!valid.Contains(periodMonth) && valid.Count > 0)
+            periodMonth = valid[^1];
+    }
+
+    private void SubmitPeriodStep()
+    {
+        if (!periodType.ValidEndMonths().Contains(periodMonth))
+        {
+            ToastService.ShowError("ماه پایان با نوع دوره هم‌خوان نیست.");
+            return;
+        }
+
+        step = 3;
+    }
+
+    private async Task OnFileSelected(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file is null)
+            return;
+
+        try
+        {
+            await using var source = file.OpenReadStream(25 * 1024 * 1024);
+            using var buffer = new MemoryStream();
+            await source.CopyToAsync(buffer);
+            fileBytes = buffer.ToArray();
+            fileName = file.Name;
+            contentType = file.ContentType;
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"خواندن فایل ناموفق بود: {ex.Message}");
+        }
+    }
+
+    private async Task ParseAndReviewAsync()
+    {
+        if (fileBytes is null)
+            return;
+
+        busy = true;
+        try
+        {
+            parsed = await Task.Run(() => Parser.Parse(fileBytes));
+
+            if (parsed.DetectedType is not null)
+                periodType = parsed.DetectedType.Value;
+            if (parsed.DetectedYear is not null)
+                periodYear = parsed.DetectedYear.Value;
+            if (parsed.DetectedMonth is not null)
+                periodMonth = parsed.DetectedMonth.Value;
+            NormalizeMonth();
+
+            consolidated = ReportFormModel.EmptyEntries();
+            separate = ReportFormModel.EmptyEntries();
+            ApplyValues(consolidated, parsed.Consolidated);
+            ApplyValues(separate, parsed.Separate);
+
+            basis = parsed.Consolidated.Count >= parsed.Separate.Count
+                ? AnalysisBasis.Consolidated
+                : AnalysisBasis.Separate;
+
+            foreach (var warning in parsed.Warnings)
+                ToastService.ShowInfo(warning);
+
+            step = 4;
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"تحلیل فایل ناموفق بود: {ex.Message}");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private Task SearchCodalAsync()
+    {
+        codalPage = 1;
+        return RunCodalSearchAsync();
+    }
+
+    private Task ChangeCodalPageAsync(int delta)
+    {
+        codalPage = Math.Clamp(codalPage + delta, 1, CodalPages);
+        return RunCodalSearchAsync();
+    }
+
+    private async Task RunCodalSearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(activeSymbol))
+        {
+            ToastService.ShowError("نماد بورسی شرکت خالی است؛ در مرحلهٔ شرکت آن را وارد کنید.");
+            return;
+        }
+
+        if (codalFromYear is < 1300 or > 1500 || codalToYear is < 1300 or > 1500)
+        {
+            ToastService.ShowError("سال بازهٔ زمانی باید بین ۱۳۰۰ تا ۱۵۰۰ باشد.");
+            return;
+        }
+
+        if (codalFromYear * 100 + codalFromMonth > codalToYear * 100 + codalToMonth)
+        {
+            ToastService.ShowError("ابتدای بازه نباید بعد از انتهای آن باشد.");
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var from = $"{codalFromYear}/{codalFromMonth:00}/01";
+            var to = $"{codalToYear}/{codalToMonth:00}/{MonthLength(codalToYear, codalToMonth):00}";
+            var result = await Codal.SearchAsync(activeSymbol, CodalClient.LetterTypeStatements, from, to, codalPage);
+
+            codalLetters = result.Letters;
+            codalTotal = result.Total;
+            codalSearched = true;
+            codalSelectedTracing = 0;
+            ToastService.ShowInfo(result.Total == 0
+                ? "در این بازه اطلاعیه‌ای پیدا نشد."
+                : $"{FaDigits.Digits(result.Total.ToString())} اطلاعیه پیدا شد؛ گزارش موردنظر را انتخاب کنید.");
+        }
+        catch (CodalException ex)
+        {
+            ToastService.ShowError(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"جستجوی کدال ناموفق بود: {ex.Message}");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task FetchCodalAsync()
+    {
+        var letter = codalLetters.FirstOrDefault(l => l.TracingNo == codalSelectedTracing);
+        if (letter?.Url is null)
+        {
+            ToastService.ShowError("لینک این اطلاعیه در دسترس نیست؛ اطلاعیهٔ دیگری را امتحان کنید.");
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var statements = await Codal.FetchStatementsAsync(letter.Url);
+
+            var result = new ParsedCodalFile();
+            result.Warnings.AddRange(statements.Warnings);
+
+            if (statements.PeriodMonths is not null && MapPeriodMonths(statements.PeriodMonths.Value) is { } detectedType)
+                result.DetectedType = detectedType;
+
+            var (endYear, endMonth) = ParsePeriodEnd(statements.PeriodEnd);
+            if (endYear > 0 && endMonth > 0)
+            {
+                result.DetectedYear = endYear;
+                result.DetectedMonth = endMonth;
+            }
+
+            var target = statements.Consolidated ? result.Consolidated : result.Separate;
+            CodalExcelParser.MapRawRows(statements.Rows, target);
+            if (target.Count == 0)
+            {
+                ToastService.ShowError("هیچ قلم مالی شناخته‌شده‌ای در جدول‌های این گزارش پیدا نشد.");
+                return;
+            }
+
+            if (statements.PeriodMonths is null || MapPeriodMonths(statements.PeriodMonths.Value) is null)
+                result.Warnings.Add("نوع دوره در گزارش مشخص نبود؛ از تاریخ پایان دوره حدس زده شد. در بازبینی بررسی کنید.");
+
+            parsed = result;
+            codalUrl = statements.Url;
+            codalTitle = statements.Title;
+            fileBytes = null;
+            fileName = null;
+            contentType = null;
+
+            if (parsed.DetectedType is not null)
+                periodType = parsed.DetectedType.Value;
+            if (parsed.DetectedYear is not null)
+                periodYear = parsed.DetectedYear.Value;
+            if (parsed.DetectedMonth is not null)
+                periodMonth = parsed.DetectedMonth.Value;
+            NormalizeMonth();
+
+            consolidated = ReportFormModel.EmptyEntries();
+            separate = ReportFormModel.EmptyEntries();
+            ApplyValues(consolidated, parsed.Consolidated);
+            ApplyValues(separate, parsed.Separate);
+
+            basis = statements.Consolidated ? AnalysisBasis.Consolidated : AnalysisBasis.Separate;
+
+            if (!string.IsNullOrWhiteSpace(statements.UnitNote))
+                ToastService.ShowInfo(statements.UnitNote);
+            foreach (var warning in statements.Warnings)
+                ToastService.ShowInfo(warning);
+
+            step = 4;
+        }
+        catch (CodalException ex)
+        {
+            ToastService.ShowError(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"دریافت گزارش از کدال ناموفق بود: {ex.Message}");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static int MonthLength(int year, int month) => month switch
+    {
+        <= 6 => 31,
+        <= 11 => 30,
+        _ => IsLeapYear(year) ? 30 : 29
+    };
+
+    private static bool IsLeapYear(int year) =>
+        year % 33 is 1 or 5 or 9 or 13 or 17 or 22 or 26 or 30;
+
+    private static PeriodType? MapPeriodMonths(int months) => months switch
+    {
+        1 => PeriodType.Monthly,
+        3 => PeriodType.ThreeMonth,
+        6 => PeriodType.HalfYear,
+        9 => PeriodType.NineMonth,
+        12 => PeriodType.Annual,
+        _ => null
+    };
+
+    private static (int Year, int Month) ParsePeriodEnd(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return (0, 0);
+
+        var parts = raw.Split('/', '-');
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (parts[i].Length != 4 || !int.TryParse(parts[i], out var year) || year is < 1300 or > 1500)
+                continue;
+
+            var monthPart = i == 0 ? parts[1] : parts[i - 1];
+            if (!int.TryParse(monthPart, out var month) || month is < 1 or > 12)
+                return (0, 0);
+            return (year, month);
+        }
+
+        return (0, 0);
+    }
+
+    private static void ApplyValues(List<FigureEntry> entries, Dictionary<FinancialItem, decimal> values)
+    {
+        foreach (var (item, value) in values)
+        {
+            var entry = entries.FirstOrDefault(e => e.Item == item);
+            if (entry is not null)
+                entry.Value = value;
+        }
+    }
+
+    private async Task SaveAndAnalyzeAsync()
+    {
+        busy = true;
+        try
+        {
+            var form = new ReportFormModel
+            {
+                CompanyId = activeCompanyId,
+                PeriodType = periodType,
+                PeriodYear = periodYear,
+                PeriodMonth = periodMonth,
+                Basis = basis,
+                Note = codalUrl is null
+                    ? null
+                    : $"دریافت از کدال — {codalTitle ?? "صورت‌های مالی"} — {codalUrl}",
+                Consolidated = consolidated,
+                Separate = separate
+            };
+
+            using var stream = fileBytes is null ? null : new MemoryStream(fileBytes);
+            var reportId = await ReportService.SaveAsync(form, stream, fileName, contentType);
+            analysis = await AnalysisService.AnalyzeAsync(activeCompanyId, reportId, basis);
+            step = 5;
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void ResetForNextReport()
+    {
+        analysis = null;
+        parsed = null;
+        fileBytes = null;
+        fileName = null;
+        contentType = null;
+        consolidated = ReportFormModel.EmptyEntries();
+        separate = ReportFormModel.EmptyEntries();
+        codalSearched = false;
+        codalLetters = new();
+        codalSelectedTracing = 0;
+        codalPage = 1;
+        codalTotal = 0;
+        codalUrl = null;
+        codalTitle = null;
+        step = 2;
+    }
+
+    private enum WizardSource
+    {
+        File,
+        Codal
+    }
+
+    private static string StatusClass(RuleStatus status) => status switch
+    {
+        RuleStatus.Good => "bg-success-subtle text-success-emphasis",
+        RuleStatus.Watch => "bg-warning-subtle text-warning-emphasis",
+        RuleStatus.Bad => "bg-danger-subtle text-danger-emphasis",
+        _ => "bg-secondary-subtle text-secondary-emphasis"
+    };
+
+    private static string StatusTitle(RuleStatus status) => status switch
+    {
+        RuleStatus.Good => "خوب",
+        RuleStatus.Watch => "هشدار",
+        RuleStatus.Bad => "ضعیف",
+        _ => "اطلاع"
+    };
+
+    private static string Format(decimal? value, bool percent)
+    {
+        if (value is null)
+            return "—";
+        return percent ? $"{value.Value:N1}٪" : $"{value.Value:N0}";
+    }
+}

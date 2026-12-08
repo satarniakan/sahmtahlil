@@ -8,23 +8,32 @@
 @inject IJSRuntime JS
 @typeparam TValue
 
-<div class="mb-3">
-    @if (!string.IsNullOrEmpty(Label))
-    {
-        <label class="form-label">@Label @if (IsRequired) { <span class="text-danger" title="الزامی">*</span> }</label>
-    }
-    <input type="text" class="form-control text-end" inputmode="decimal" autocomplete="off"
+@if (Compact)
+{
+    <input type="text" class="form-control form-control-sm text-end" inputmode="decimal" autocomplete="off"
            value="@DisplayText" @oninput="HandleInput" @onblur="HandleBlur"
            placeholder="@Placeholder" disabled="@Disabled" @ref="InputElement" />
-    @if (CascadedEditContext is not null && ValueExpression is not null)
-    {
-        <ValidationMessage For="@ValueExpression" class="text-danger small mt-1 d-block" />
-    }
-    @if (!string.IsNullOrEmpty(Hint))
-    {
-        <div class="form-text">@Hint</div>
-    }
-</div>
+}
+else
+{
+    <div class="mb-3">
+        @if (!string.IsNullOrEmpty(Label))
+        {
+            <label class="form-label">@Label @if (IsRequired) { <span class="text-danger" title="الزامی">*</span> }</label>
+        }
+        <input type="text" class="form-control text-end" inputmode="decimal" autocomplete="off"
+               value="@DisplayText" @oninput="HandleInput" @onblur="HandleBlur"
+               placeholder="@Placeholder" disabled="@Disabled" @ref="InputElement" />
+        @if (CascadedEditContext is not null && ValueExpression is not null)
+        {
+            <ValidationMessage For="@ValueExpression" class="text-danger small mt-1 d-block" />
+        }
+        @if (!string.IsNullOrEmpty(Hint))
+        {
+            <div class="form-text">@Hint</div>
+        }
+    </div>
+}
 
 @code {
     [CascadingParameter]
@@ -39,6 +48,7 @@
     private static bool IsNullable => Nullable.GetUnderlyingType(typeof(TValue)) is not null;
 
     [Parameter] public string? Label { get; set; }
+    [Parameter] public bool Compact { get; set; }
     [Parameter] public string? Placeholder { get; set; }
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public bool Required { get; set; }

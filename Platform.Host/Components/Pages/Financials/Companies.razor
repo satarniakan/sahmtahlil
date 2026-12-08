@@ -1,0 +1,144 @@
+@* Platform.Host/Components/Pages/Financials/Companies.razor *@
+@page "/companies"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "financials.view")]
+@using Platform.Host.Financials.Services
+@inject CompanyService CompanyService
+@inject Platform.Host.Services.ToastService ToastService
+@inject IJSRuntime JS
+<PageTitle>شرکت‌ها</PageTitle>
+
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="mb-1">شرکت‌ها</h3>
+        <div class="text-body-secondary small">فهرست شرکت‌ها و گزارش‌های دوره‌ای ثبت‌شده</div>
+    </div>
+    <AuthorizeView Policy="financials.manage">
+        <div class="d-flex gap-2">
+            <a href="/wizard" class="btn btn-primary btn-sm">
+                <i class="bi bi-magic me-1"></i>ثبت و تحلیل گزارش
+            </a>
+            <a href="/companies/add" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-plus-lg me-1"></i>شرکت جدید
+            </a>
+        </div>
+    </AuthorizeView>
+</div>
+
+<div class="card-panel mb-3">
+    <div class="d-flex gap-2">
+        <input class="form-control form-control-sm" placeholder="جست‌وجو: نام، نماد یا صنعت…"
+               @bind="search" @bind:event="oninput" @onkeyup="OnSearchKeyUp" />
+        <button class="btn btn-sm btn-outline-secondary" @onclick="SearchAsync">جست‌وجو</button>
+    </div>
+</div>
+
+<div class="card-panel">
+    @if (page is null)
+    {
+        <LoadingSkeleton />
+    }
+    else if (!page.Items.Any())
+    {
+        <div class="text-center text-body-secondary py-4">
+            <i class="bi bi-building fs-3 d-block mb-2"></i>
+            هنوز شرکتی ثبت نشده است.
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>نام شرکت</th>
+                        <th>نماد</th>
+                        <th>پروفایل</th>
+                        <th>صنعت</th>
+                        <th>تعداد گزارش</th>
+                        <th>آخرین دوره</th>
+                        <th class="text-end">عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in page.Items)
+                    {
+                        <tr>
+                            <td><a href="/companies/@row.Id">@row.Name</a></td>
+                            <td class="text-body-secondary">@row.Symbol</td>
+                            <td class="text-body-secondary">@row.ProfileTitle</td>
+                            <td class="text-body-secondary">@(row.Industry ?? "—")</td>
+                            <td>@row.ReportCount</td>
+                            <td class="text-body-secondary">@(row.LastPeriod ?? "—")</td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-1">
+                                    <a href="/companies/@row.Id" class="btn btn-sm btn-outline-secondary" title="گزارش‌ها">
+                                        <i class="bi bi-journal-text"></i>
+                                    </a>
+                                    <AuthorizeView Policy="financials.manage">
+                                        <a href="/companies/@row.Id/edit" class="btn btn-sm btn-outline-secondary" title="ویرایش">
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+                                        <button class="btn btn-sm btn-outline-danger" title="حذف" @onclick="() => DeleteAsync(row.Id)">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </AuthorizeView>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <Pager CurrentPage="page.Page" TotalPages="page.TotalPages" TotalCount="page.TotalCount"
+               OnPageChanged="OnPageChanged" />
+    }
+</div>
+
+@code {
+    private string? search;
+    private PagedResult<CompanyListRow>? page;
+    private int currentPage = 1;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        page = await CompanyService.GetPagedAsync(search, currentPage, 20);
+    }
+
+    private Task SearchAsync()
+    {
+        currentPage = 1;
+        return LoadAsync();
+    }
+
+    private async Task OnSearchKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await SearchAsync();
+    }
+
+    private async Task OnPageChanged(int pageNumber)
+    {
+        currentPage = pageNumber;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "این شرکت حذف شود؟"))
+            return;
+
+        try
+        {
+            await CompanyService.DeleteAsync(id);
+            ToastService.ShowSuccess("شرکت حذف شد.");
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError(ex.Message);
+        }
+    }
+}
