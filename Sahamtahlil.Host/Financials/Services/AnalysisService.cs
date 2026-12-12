@@ -273,6 +273,22 @@ public sealed class AnalysisService
             }
         }
 
+        // حاشیه جریان نقدی عملیاتی: از هر ۱۰۰ ریال فروش چه مقدار نقد عملیاتی برمی‌گردد
+        if (company.Profile != CompanyProfile.Investment)
+        {
+            var revenueForCashMargin = Pick(currentFigures, FinancialItem.Revenue);
+            if (revenueForCashMargin is > 0 && operatingCash is not null)
+            {
+                var margin = Math.Round(operatingCash.Value / revenueForCashMargin.Value * 100, 1);
+                var status = margin >= 10 ? RuleStatus.Good : margin >= 0 ? RuleStatus.Watch : RuleStatus.Bad;
+                var message = margin >= 10 ? "بخش خوبی از فروش به نقد عملیاتی تبدیل می‌شود."
+                    : margin >= 0 ? "بازگشت نقد فروش کم است؛ بخش زیادی از سرمایه در گردش مصرف می‌شود."
+                    : "عملیات نقد مصرف می‌کند تا تولید کند؛ فشار شدید سرمایه در گردش.";
+                AddRule("حاشیه جریان نقدی عملیاتی", status, $"{margin:N1}٪",
+                    $"جریان نقد عملیاتی {Money(operatingCash)} ÷ فروش {Money(revenueForCashMargin)}", message);
+            }
+        }
+
         // نسبت بدهی
         var assets = currentAssetsTotal;
         var liabilities = Pick(currentFigures, FinancialItem.TotalLiabilities);
@@ -285,6 +301,19 @@ public sealed class AnalysisService
                 : "بدهی بالای ۷۰٪ دارایی؛ ریسک مالی بالا.";
             AddRule("نسبت بدهی", status, $"{ratio:N1}٪",
                 $"جمع بدهی‌ها {Money(liabilities)} ÷ جمع دارایی‌ها {Money(assets)}", message);
+        }
+
+        // نسبت بدهی به حقوق مالکانه (اهرم مالی): به ازای هر ریال سرمایهٔ مالکان چقدر بدهی هست
+        var equityForLeverage = Pick(currentFigures, FinancialItem.TotalEquity);
+        if (liabilities is not null && equityForLeverage is > 0)
+        {
+            var ratio = Math.Round(liabilities.Value / equityForLeverage.Value, 2);
+            var status = ratio < 1 ? RuleStatus.Good : ratio <= 2 ? RuleStatus.Watch : RuleStatus.Bad;
+            var message = ratio < 1 ? "بدهی کمتر از سرمایهٔ مالکان است؛ اهرم مالی متعادل."
+                : ratio <= 2 ? "به ازای هر ۱ ریال سرمایهٔ مالکان تا ۲ ریال بدهی هست؛ اهرم بالا."
+                : "بدهی بیش از دو برابر سرمایهٔ مالکان؛ وابستگی شدید به تأمین مالی بیرونی.";
+            AddRule("نسبت بدهی به حقوق مالکانه", status, ratio.ToString("N2"),
+                $"جمع بدهی‌ها {Money(liabilities)} ÷ حقوق مالکانه {Money(equityForLeverage)}", message);
         }
 
         // نسبت جاری

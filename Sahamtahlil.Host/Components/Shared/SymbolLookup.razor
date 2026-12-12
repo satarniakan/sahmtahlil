@@ -36,7 +36,7 @@
                     <span class="small">@instrument.Name</span>
                     <span class="d-flex align-items-center gap-1">
                         <span class="badge text-bg-light border">@instrument.Market</span>
-                        <span class="badge bg-secondary" dir="ltr">@instrument.Symbol</span>
+                        <span class="badge bg-secondary">@PersianSearch.Normalize(instrument.Symbol)</span>
                     </span>
                 </button>
             }
@@ -108,7 +108,7 @@
         pending = null;
         busy = false;
         searched = false;
-        query = instrument.Symbol;
+        query = PersianSearch.Normalize(instrument.Symbol);
         results = [];
         error = null;
         await OnPick.InvokeAsync(instrument);
