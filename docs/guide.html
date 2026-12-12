@@ -88,9 +88,9 @@ cd MyProject   # خروجی داخل پوشهٔ هم‌نام می‌نشیند<
     <h2><span class="step">۳</span>بیلد و تست</h2>
     <div class="note">پایه از بستهٔ NuGet می‌آید؛ پس اول باید بسته‌ها در فید محلی پروژه باشند. در ریپوی فریم‌ورک pack بگیرید و سه بستهٔ <code class="inline">.nupkg</code> را به پوشهٔ <code class="inline">artifacts/packages</code> پروژهٔ خود کپی کنید (جزئیات در README، بخش «مدل بسته‌های نسخه‌دار»).</div>
 <pre># در ریپوی فریم‌ورک
-dotnet pack Platform.Domain/Platform.Domain.csproj -c Release -o artifacts/packages
-dotnet pack Platform.Application/Platform.Application.csproj -c Release -o artifacts/packages
-dotnet pack Platform.Infrastructure/Platform.Infrastructure.csproj -c Release -o artifacts/packages</pre>
+dotnet pack Sahamtahlil.Domain/Sahamtahlil.Domain.csproj -c Release -o artifacts/packages
+dotnet pack Sahamtahlil.Application/Sahamtahlil.Application.csproj -c Release -o artifacts/packages
+dotnet pack Sahamtahlil.Infrastructure/Sahamtahlil.Infrastructure.csproj -c Release -o artifacts/packages</pre>
 <pre>dotnet build MyProject.slnx
 dotnet test MyProject.Tests/MyProject.Tests.csproj</pre>
     <p>هر دو باید سبز شوند (۱۶۴ تست). اگر قرمز شد همان خطا را بخوانید — معمولاً رشته اتصال است یا بسته‌های پایه در فید نیستند.</p>
@@ -113,7 +113,7 @@ dotnet test MyProject.Tests/MyProject.Tests.csproj</pre>
     <table>
       <tr><th>بخش</th><th>نقش</th><th>دست می‌زنید؟</th></tr>
       <tr><td><code class="inline">MyProject</code> (میزبان)</td><td><b>تنها پروژه اجرایی و تنها پروژه وب</b> — صفحات، endpointها، سرویس‌های وب، مایگریشن‌ها و سه نقطه اتصال دامنه اینجاست</td><td>بله (فقط همین)</td></tr>
-      <tr><td>بسته‌های <code class="inline">Platform.Domain</code> / <code class="inline">Application</code> / <code class="inline">Infrastructure</code></td><td>پایه: سرویس‌ها، دیتابیس، قراردادها — به‌صورت بستهٔ NuGet، نه سورس</td><td>نه (فقط نسخه را بالا ببرید)</td></tr>
+      <tr><td>بسته‌های <code class="inline">Sahamtahlil.Domain</code> / <code class="inline">Application</code> / <code class="inline">Infrastructure</code></td><td>پایه: سرویس‌ها، دیتابیس، قراردادها — به‌صورت بستهٔ NuGet، نه سورس</td><td>نه (فقط نسخه را بالا ببرید)</td></tr>
       <tr><td><code class="inline">MyProject.Tests</code></td><td>تست‌ها — تست بیزینس خودتان را اینجا اضافه کنید</td><td>بله</td></tr>
     </table>
     <div class="rule">قانون طلایی: پایه را ویرایش نکنید. همه نیاز دامنه از سه نقطه اتصال می‌گذرد — اگر جایی مجبور به تغییر پایه شدید، یعنی نقطه اتصال کم است؛ همان را در ریپوی فریم‌ورک اضافه کنید و بستهٔ نسخهٔ تازه بدهید.</div>
@@ -123,8 +123,8 @@ dotnet test MyProject.Tests/MyProject.Tests.csproj</pre>
     <h2><span class="step">۶</span>افزودن ماژول دامنه قدم‌به‌قدم (مثال: سفارش‌ها)</h2>
     <ol>
       <li><b>انتیتی:</b> کلاس در پروژه جدا (مثلاً <code class="inline">Orders/Order.cs</code>، ارث از <code class="inline">AuditableEntity</code> برای حذف نرم و رد پیگیری خودکار).</li>
-      <li><b>مدل EF:</b> کلاس <code class="inline">IPlatformModule</code> با <code class="inline">ConfigureModel</code> و ثبت با <code class="inline">services.AddSingleton&lt;IPlatformModule, OrdersModule&gt;()</code>.</li>
-      <li><b>ریپازیتوری + سرویس:</b> اینترفیس و پیاده‌سازی؛ چندنوشته‌ها را در <code class="inline">ExecuteInTransactionAsync</code> بگذارید. واحد کار اختصاصی: اینترفیس از <code class="inline">IPlatformUnitOfWork</code> + کلاس مشتق از <code class="inline">PlatformUnitOfWork</code>.</li>
+      <li><b>مدل EF:</b> کلاس <code class="inline">ISahamtahlilModule</code> با <code class="inline">ConfigureModel</code> و ثبت با <code class="inline">services.AddSingleton&lt;ISahamtahlilModule, OrdersModule&gt;()</code>.</li>
+      <li><b>ریپازیتوری + سرویس:</b> اینترفیس و پیاده‌سازی؛ چندنوشته‌ها را در <code class="inline">ExecuteInTransactionAsync</code> بگذارید. واحد کار اختصاصی: اینترفیس از <code class="inline">ISahamtahlilUnitOfWork</code> + کلاس مشتق از <code class="inline">SahamtahlilUnitOfWork</code>.</li>
       <li><b>مجوز:</b> کلید (مثلاً <code class="inline">orders.manage</code>) را به <code class="inline">IPermissionCatalog</code> اضافه کنید — policy و آیتم نقش‌ها خودکار می‌آیند؛ صفحه با <code class="inline">[Authorize(Policy = "orders.manage")]</code> بسته می‌شود.</li>
       <li><b>منو:</b> یک <code class="inline">NavItem.Link</code> با همان کلید مجوز به <code class="inline">INavProvider</code> اضافه کنید.</li>
       <li><b>مایگریشن:</b> <code class="inline">dotnet ef migrations add AddOrders --project MyProject --startup-project MyProject</code></li>
@@ -161,10 +161,10 @@ dotnet test MyProject.Tests/MyProject.Tests.csproj</pre>
     <table>
       <tr><th>علامت</th><th>علت و راه‌حل</th></tr>
       <tr><td>خطای اتصال SQL هنگام run</td><td>رشته اتصال <code class="inline">appsettings.json</code> و بالابودن SQL Server (یا <code class="inline">docker compose up sqlserver</code>)</td></tr>
-      <tr><td>بستهٔ <code class="inline">Platform.*</code> پیدا نمی‌شود (NU1101)</td><td>بسته‌های پایه در <code class="inline">artifacts/packages</code> پروژه نیستند؛ مرحله ۳ (pack و کپی بسته‌ها) را انجام دهید</td></tr>
+      <tr><td>بستهٔ <code class="inline">Sahamtahlil.*</code> پیدا نمی‌شود (NU1101)</td><td>بسته‌های پایه در <code class="inline">artifacts/packages</code> پروژه نیستند؛ مرحله ۳ (pack و کپی بسته‌ها) را انجام دهید</td></tr>
       <tr><td>منوی ادمین دیده نمی‌شود</td><td>با شماره ادمین اول وارد نشده‌اید؛ نقش را در <code class="inline">/admin/users</code> چک کنید</td></tr>
       <tr><td>policy ناشناخته در صفحه جدید</td><td>کلید مجوز در <code class="inline">IPermissionCatalog</code> نیست یا املایش با <code class="inline">Policy</code> فرق دارد</td></tr>
-      <tr><td>مایگریشن جدول ماژول را نساخت</td><td>ماژول در DI ثبت نشده (<code class="inline">AddSingleton&lt;IPlatformModule,…&gt;</code>) یا پروژه اشتباه به <code class="inline">dotnet ef</code> داده‌اید</td></tr>
+      <tr><td>مایگریشن جدول ماژول را نساخت</td><td>ماژول در DI ثبت نشده (<code class="inline">AddSingleton&lt;ISahamtahlilModule,…&gt;</code>) یا پروژه اشتباه به <code class="inline">dotnet ef</code> داده‌اید</td></tr>
       <tr><td>کد OTP نمی‌رسد</td><td><code class="inline">Sms:Provider</code> روی Fake است (لاگ را ببینید) یا سقف ۳ کد در ۱۵ دقیقه خورده‌اید</td></tr>
       <tr><td><b>«A second operation was started on this context»</b> هنگام رفتن به صفحه (مثل <code class="inline">/notifications</code>)</td><td>دو کامپوننت هم‌زمان روی <b>یک</b> <code class="inline">DbContext</code> سیرکیت کوئری زدند. در Blazor Server، هر سیرکیت یک <code class="inline">DbContext</code> اسکوپ‌شده دارد. <b>راه‌حل:</b> داده‌ای که در <code class="inline">OnInitializedAsync</code> یک کامپوننت مشترک داخل Layout لازم دارید، با fetch از یک endpoint سبک JSON بخوانید (نه <code class="inline">@inject</code> سرویس مدار). نمونهٔ درست: <code class="inline">NotificationBell</code> و <code class="inline">PushSubscribeButton</code> — هر دو <code class="inline">platformApi.get()</code> می‌زنند.</td></tr>
       <tr><td>خطای رندر فقط در مرورگر (نه در تست)</td><td>کد JS‌بین‌رایانه (<code class="inline">IJSRuntime</code>) را در <code class="inline">OnAfterRenderAsync</code> بگذارید و <code class="inline">RendererInfo.Name == "Static"</code> را چک کنید؛ در prerender استاتیک JS در دسترس نیست.</td></tr>

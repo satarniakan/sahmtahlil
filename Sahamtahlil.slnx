@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="Sahamtahlil.Domain/Sahamtahlil.Domain.csproj" />
+  <Project Path="Sahamtahlil.Application/Sahamtahlil.Application.csproj" />
+  <Project Path="Sahamtahlil.Infrastructure/Sahamtahlil.Infrastructure.csproj" />
+  <!-- پروژهٔ اجرایی: فقط همین یکی را اجرا کنید (در Visual Studio: Set as Startup Project) -->
+  <Project Path="Sahamtahlil.Host/Sahamtahlil.Host.csproj" />
+  <Project Path="Sahamtahlil.Tests/Sahamtahlil.Tests.csproj" />
+</Solution>

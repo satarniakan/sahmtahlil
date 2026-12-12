@@ -1,0 +1,223 @@
+@* Sahamtahlil.Host/Components/Pages/Financials/CompanyDetails.razor *@
+@page "/companies/{Id:int}"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "financials.view")]
+@using Sahamtahlil.Host.Financials.Entities
+@using Sahamtahlil.Host.Financials.Services
+@inject CompanyService CompanyService
+@inject ReportService ReportService
+@inject ActivityService ActivityService
+@inject Sahamtahlil.Host.Services.ToastService ToastService
+@inject IJSRuntime JS
+<PageTitle>@(company?.Name ?? "شرکت")</PageTitle>
+
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-3">
+    <div>
+        <h3 class="mb-1">@(company?.Name ?? "…")</h3>
+        <div class="text-body-secondary small">
+            نماد: @(company?.Symbol ?? "—")
+            @if (!string.IsNullOrWhiteSpace(company?.Industry))
+            {
+                <span> · صنعت: @company.Industry</span>
+            }
+            @if (company is not null)
+            {
+                <span> · پروفایل: @company.Profile.Title()</span>
+            }
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <AuthorizeView Policy="financials.manage">
+            <a href="/companies/@Id/edit" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-pencil me-1"></i>ویرایش شرکت
+            </a>
+            <a href="/wizard?company=@Id" class="btn btn-primary btn-sm">
+                <i class="bi bi-magic me-1"></i>ثبت و تحلیل گزارش
+            </a>
+            <a href="/activities?company=@Id" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-calendar-month me-1"></i>ثبت فعالیت ماهانه
+            </a>
+        </AuthorizeView>
+        <a href="/companies" class="btn btn-outline-secondary btn-sm">بازگشت</a>
+    </div>
+</div>
+
+@if (notFound)
+{
+    <div class="alert alert-warning">شرکت موردنظر پیدا نشد.</div>
+}
+else if (rows is null)
+{
+    <LoadingSkeleton />
+}
+else
+{
+    <div class="card-panel">
+        <h6 class="form-section-title"><i class="bi bi-journal-text"></i>گزارش‌های دوره‌ای (@rows.Count)</h6>
+        @if (rows.Count == 0)
+        {
+            <div class="text-center text-body-secondary py-4">هنوز گزارشی برای این شرکت ثبت نشده است.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>دوره</th>
+                            <th>نوع گزارش</th>
+                            <th>سود خالص تلفیقی (م.ریال)</th>
+                            <th>پیوست</th>
+                            <th class="text-end">عملیات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in rows)
+                        {
+                            <tr>
+                                <td>@row.PeriodLabel</td>
+                                <td class="text-body-secondary">@row.TypeTitle</td>
+                                <td dir="ltr" class="text-end">@(row.NetProfit?.ToString("N0") ?? "—")</td>
+                                <td>
+                                    @if (row.AttachmentUrl is not null)
+                                    {
+                                        <a href="@row.AttachmentUrl" target="_blank" rel="noopener" title="@row.AttachmentFileName">
+                                            <i class="bi bi-paperclip me-1"></i>@row.AttachmentFileName
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-body-secondary">—</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex gap-1">
+                                        <a href="/companies/@Id/reports/@row.Id/edit" class="btn btn-sm btn-outline-secondary" title="ویرایش گزارش">
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+                                        <button class="btn btn-sm btn-outline-danger" title="حذف گزارش" @onclick="() => DeleteAsync(row.Id)">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <div class="card-panel mt-3">
+        <h6 class="form-section-title"><i class="bi bi-calendar-month"></i>گزارش‌های فعالیت ماهانه (@activityRows.Count)</h6>
+        @if (activityRows.Count == 0)
+        {
+            <div class="text-center text-body-secondary py-4">هنوز گزارش فعالیت ماهانه برای این شرکت ثبت نشده است.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>دوره</th>
+                            <th class="text-end">تعداد اقلام</th>
+                            <th>جمع فروش (م.ریال)</th>
+                            <th>منبع</th>
+                            <th class="text-end">عملیات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in activityRows)
+                        {
+                            <tr>
+                                <td>@row.PeriodLabel</td>
+                                <td class="text-end" dir="ltr">@FaDigits.Digits(row.ProductCount.ToString())</td>
+                                <td class="text-end" dir="ltr">@row.TotalSales.ToString("N0")</td>
+                                <td>
+                                    @if (row.SourceUrl is not null)
+                                    {
+                                        <a href="@row.SourceUrl" target="_blank" rel="noopener">
+                                            <i class="bi bi-box-arrow-up-left me-1"></i>کدال
+                                        </a>
+                                    }
+                                    else if (row.FromExcel)
+                                    {
+                                        <span><i class="bi bi-file-earmark-arrow-up me-1"></i>فایل اکسل</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-body-secondary">ورود دستی</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex gap-1">
+                                        <a href="/activities?company=@Id&report=@row.Id" class="btn btn-sm btn-outline-secondary" title="مشاهده و ویرایش">
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+                                        <button class="btn btn-sm btn-outline-danger" title="حذف فعالیت" @onclick="() => DeleteActivityAsync(row.Id)">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private CompanyFormModel? company;
+    private List<ReportListRow>? rows;
+    private List<ActivityListRow> activityRows = new();
+    private bool notFound;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        company = await CompanyService.GetAsync(Id);
+        notFound = company is null;
+        rows = notFound ? null : await ReportService.GetRowsAsync(Id);
+        activityRows = notFound ? new() : await ActivityService.GetRowsAsync(Id);
+    }
+
+    private async Task DeleteActivityAsync(int activityId)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "این گزارش فعالیت ماهانه حذف شود؟"))
+            return;
+
+        try
+        {
+            await ActivityService.DeleteAsync(activityId);
+            ToastService.ShowSuccess("گزارش فعالیت ماهانه حذف شد.");
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError(ex.Message);
+        }
+    }
+
+    private async Task DeleteAsync(int reportId)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "این گزارش حذف شود؟"))
+            return;
+
+        try
+        {
+            await ReportService.DeleteAsync(reportId);
+            ToastService.ShowSuccess("گزارش حذف شد.");
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError(ex.Message);
+        }
+    }
+}

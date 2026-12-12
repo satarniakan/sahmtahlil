@@ -1,0 +1,35 @@
+@* Sahamtahlil.Host/Components/Pages/Financials/FiguresEditor.razor *@
+@using Sahamtahlil.Host.Financials.Entities
+@using Sahamtahlil.Host.Financials.Services
+
+<div class="card-panel mb-3">
+    <h6 class="form-section-title"><i class="bi bi-table"></i>@Title</h6>
+    <div class="text-body-secondary small mb-2">مبالغ به میلیون ریال (به‌جز سود هر سهم که ریال است). خالی یعنی «گزارش نشده».</div>
+
+    @foreach (var group in Entries.GroupBy(e => e.Section))
+    {
+        <div class="fw-semibold small text-body-secondary mt-3 mb-2 border-bottom pb-1">@group.Key</div>
+        @foreach (var entry in group)
+        {
+            var notApplicable = Profile is not null && !entry.Item.AppliesTo(Profile.Value);
+            <div class="row g-2 align-items-center mb-1">
+                <div class="col-7 col-md-6">
+                    <label class="form-label mb-0 small">@entry.Title</label>
+                    @if (notApplicable)
+                    {
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1" title="برای پروفایل انتخاب‌شده معمولاً معنا ندارد">نامرتبط</span>
+                    }
+                </div>
+                <div class="col-5 col-md-6">
+                    <AppNumberField @bind-Value="entry.Value" Placeholder="—" />
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public List<FigureEntry> Entries { get; set; } = new();
+    [Parameter] public CompanyProfile? Profile { get; set; }
+}

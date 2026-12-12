@@ -9,10 +9,10 @@ TestResults/
 DataProtection-Keys/
 Logs/
 AppData/
-Platform.Host/AppData/
-Platform.Host/Logs/
-Platform.Host/appsettings.json
-Platform.Host/appsettings.Development.json
+Sahamtahlil.Host/AppData/
+Sahamtahlil.Host/Logs/
+Sahamtahlil.Host/appsettings.json
+Sahamtahlil.Host/appsettings.Development.json
 *.user
 *.trx
 push.out.log

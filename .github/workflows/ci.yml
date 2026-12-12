@@ -17,13 +17,13 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Restore
-        run: dotnet restore Platform.slnx
+        run: dotnet restore Sahamtahlil.slnx
 
       - name: Build
-        run: dotnet build Platform.slnx --no-restore -c Release
+        run: dotnet build Sahamtahlil.slnx --no-restore -c Release
 
       - name: Test
-        run: dotnet test Platform.slnx --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage"
+        run: dotnet test Sahamtahlil.slnx --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage"
 
       - name: Upload coverage
         if: always()

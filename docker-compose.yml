@@ -34,10 +34,10 @@ services:
   web:
     build:
       context: .
-      dockerfile: Platform.Host/Dockerfile
+      dockerfile: Sahamtahlil.Host/Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__Default: "Server=sqlserver;Database=PlatformDev;User Id=sa;Password=Dev_Pass123!;TrustServerCertificate=True"
+      ConnectionStrings__Default: "Server=sqlserver;Database=SahamtahlilDev;User Id=sa;Password=Dev_Pass123!;TrustServerCertificate=True"
       ConnectionStrings__Redis: "redis:6379"
       Identity__FirstAdminPhoneNumber: ""
     ports:

@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Moq" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseSahamtahlilPackages)' != 'true'">
+    <ProjectReference Include="..\Sahamtahlil.Application\Sahamtahlil.Application.csproj" />
+    <ProjectReference Include="..\Sahamtahlil.Domain\Sahamtahlil.Domain.csproj" />
+    <ProjectReference Include="..\Sahamtahlil.Infrastructure\Sahamtahlil.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseSahamtahlilPackages)' == 'true'">
+    <PackageReference Include="Sahamtahlil.Application" />
+    <PackageReference Include="Sahamtahlil.Domain" />
+    <PackageReference Include="Sahamtahlil.Infrastructure" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Sahamtahlil.Host\Sahamtahlil.Host.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -2,17 +2,17 @@
   "$schema": "http://json.schemastore.org/template",
   "author": "satarniakan",
   "classifications": ["Web", "Blazor", "Blazor Server"],
-  "name": "Empty Platform (Persian RTL Blazor)",
+  "name": "Sahamtahlil (Persian RTL Blazor)",
   "description": "Reusable Persian RTL Blazor Server platform: Identity + OTP login, users and roles, permission-gated data-driven menu, audit log, notifications, outbox, API tokens, payments, Persian helpers and Excel/PDF import/export. The base layers are consumed as versioned NuGet packages; only the host is generated as source.",
-  "groupIdentity": "EmptyFrawework.Platform",
+  "groupIdentity": "EmptyFrawework.Sahamtahlil",
   "precedence": "100",
-  "identity": "EmptyFrawework.Platform.Blazor",
+  "identity": "EmptyFrawework.Sahamtahlil.Blazor",
   "shortName": "empty-platform",
   "tags": {
     "language": "C#",
     "type": "project"
   },
-  "sourceName": "Platform.Host",
+  "sourceName": "Sahamtahlil.Host",
   "preferNameDirectory": true,
   "guids": [
     "3f6d1c2a-0000-4000-8000-000000000001"
@@ -27,8 +27,8 @@
           { "type": "const", "value": ".Tests" }
         ]
       },
-      "replaces": "Platform.Tests",
-      "fileRename": "Platform.Tests"
+      "replaces": "Sahamtahlil.Tests",
+      "fileRename": "Sahamtahlil.Tests"
     },
     "slnxRename": {
       "type": "generated",
@@ -39,34 +39,34 @@
           { "type": "const", "value": ".slnx" }
         ]
       },
-      "replaces": "Platform.slnx",
-      "fileRename": "Platform.slnx"
+      "replaces": "Sahamtahlil.slnx",
+      "fileRename": "Sahamtahlil.slnx"
     },
     "usePackages": {
       "type": "generated",
       "generator": "constant",
       "parameters": {
-        "value": "<UsePlatformPackages>true</UsePlatformPackages>"
+        "value": "<UseSahamtahlilPackages>true</UseSahamtahlilPackages>"
       },
-      "replaces": "<UsePlatformPackages>false</UsePlatformPackages>"
+      "replaces": "<UseSahamtahlilPackages>false</UseSahamtahlilPackages>"
     },
     "removeDomainProject": {
       "type": "generated",
       "generator": "constant",
       "parameters": { "value": "" },
-      "replaces": "<Project Path=\"Platform.Domain/Platform.Domain.csproj\" />"
+      "replaces": "<Project Path=\"Sahamtahlil.Domain/Sahamtahlil.Domain.csproj\" />"
     },
     "removeApplicationProject": {
       "type": "generated",
       "generator": "constant",
       "parameters": { "value": "" },
-      "replaces": "<Project Path=\"Platform.Application/Platform.Application.csproj\" />"
+      "replaces": "<Project Path=\"Sahamtahlil.Application/Sahamtahlil.Application.csproj\" />"
     },
     "removeInfrastructureProject": {
       "type": "generated",
       "generator": "constant",
       "parameters": { "value": "" },
-      "replaces": "<Project Path=\"Platform.Infrastructure/Platform.Infrastructure.csproj\" />"
+      "replaces": "<Project Path=\"Sahamtahlil.Infrastructure/Sahamtahlil.Infrastructure.csproj\" />"
     }
   },
   "postActions": [
@@ -98,11 +98,11 @@
         "TestResults/**",
         "content/**",
         "DataProtection-Keys/**",
-        "Platform.Domain/**",
-        "Platform.Application/**",
-        "Platform.Infrastructure/**",
-        "Platform.Host/appsettings.json",
-        "Platform.Host/appsettings.Development.json",
+        "Sahamtahlil.Domain/**",
+        "Sahamtahlil.Application/**",
+        "Sahamtahlil.Infrastructure/**",
+        "Sahamtahlil.Host/appsettings.json",
+        "Sahamtahlil.Host/appsettings.Development.json",
         "node_modules/**",
         "package.json",
         "package-lock.json",

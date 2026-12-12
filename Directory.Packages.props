@@ -15,9 +15,9 @@
 
   <ItemGroup>
     <!-- بسته‌های پایهٔ خودمان (فید محلی/اختصاصی). نسخه از Directory.Build.props می‌آید. -->
-    <PackageVersion Include="Platform.Domain" Version="$(PlatformVersion)" />
-    <PackageVersion Include="Platform.Application" Version="$(PlatformVersion)" />
-    <PackageVersion Include="Platform.Infrastructure" Version="$(PlatformVersion)" />
+    <PackageVersion Include="Sahamtahlil.Domain" Version="$(SahamtahlilVersion)" />
+    <PackageVersion Include="Sahamtahlil.Application" Version="$(SahamtahlilVersion)" />
+    <PackageVersion Include="Sahamtahlil.Infrastructure" Version="$(SahamtahlilVersion)" />
 
     <!-- ایمیل (جایگزین SmtpClient قدیمی) -->
     <PackageVersion Include="MailKit" Version="4.18.1" />
