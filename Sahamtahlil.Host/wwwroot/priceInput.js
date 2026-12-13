@@ -11,21 +11,24 @@ window.priceInput = {
             if (code >= 0x06F0 && code <= 0x06F9) c = String.fromCharCode(code - 0x06F0 + 48); // ۰-۹
             else if (code >= 0x0660 && code <= 0x0669) c = String.fromCharCode(code - 0x0660 + 48); // ٠-٩
             if (c >= '0' && c <= '9') { out += c; if (i < caret) digitsBefore++; }
+            else if (c === '-' && out === '') out += c; // فقط علامت منفیِ ابتدایی
             else if (c === '.' && !dotSeen) { dotSeen = true; out += c; if (i < caret) digitsBefore++; }
             // کاما، فاصله و حروف حذف می‌شوند
         }
 
-        // جداسازی فقط روی بخش صحیح اعمال می‌شود
+        // جداسازی فقط روی بخش صحیح اعمال می‌شود؛ علامت منفی از ریتم گروه‌بندی جدا است
         var dotIndex = out.indexOf('.');
         var intPart = dotIndex === -1 ? out : out.substring(0, dotIndex);
         var decPart = dotIndex === -1 ? '' : out.substring(dotIndex);
+        var sign = '';
+        if (intPart.charAt(0) === '-') { sign = '-'; intPart = intPart.substring(1); }
         var grouped = '';
         for (var j = intPart.length - 1, count = 0; j >= 0; j--) {
             grouped = intPart[j] + grouped;
             if (++count % 3 === 0 && j > 0) grouped = ',' + grouped;
         }
 
-        var formatted = grouped + decPart;
+        var formatted = sign + grouped + decPart;
         if (formatted !== raw) {
             el.value = formatted;
             // مکان‌نما بعد از همان تعداد رقمِ قبلی قرار می‌گیرد تا وسط تایپ نپرد

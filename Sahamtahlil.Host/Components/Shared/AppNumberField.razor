@@ -5,12 +5,13 @@
 @using System.Globalization
 @using System.Linq.Expressions
 @using System.Text
+@using Sahamtahlil.Host.Financials.Services
 @inject IJSRuntime JS
 @typeparam TValue
 
 @if (Compact)
 {
-    <input type="text" class="form-control form-control-sm text-end" inputmode="decimal" autocomplete="off"
+    <input type="text" class="form-control form-control-sm text-end" inputmode="decimal" autocomplete="off" dir="ltr"
            value="@DisplayText" @oninput="HandleInput" @onblur="HandleBlur"
            placeholder="@Placeholder" disabled="@Disabled" @ref="InputElement" />
 }
@@ -21,7 +22,7 @@ else
         {
             <label class="form-label">@Label @if (IsRequired) { <span class="text-danger" title="الزامی">*</span> }</label>
         }
-        <input type="text" class="form-control text-end" inputmode="decimal" autocomplete="off"
+        <input type="text" class="form-control text-end" inputmode="decimal" autocomplete="off" dir="ltr"
                value="@DisplayText" @oninput="HandleInput" @onblur="HandleBlur"
                placeholder="@Placeholder" disabled="@Disabled" @ref="InputElement" />
         @if (CascadedEditContext is not null && ValueExpression is not null)
@@ -52,6 +53,7 @@ else
     [Parameter] public string? Placeholder { get; set; }
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public bool NoGrouping { get; set; }
+    [Parameter] public bool PersianDigits { get; set; }
     [Parameter] public bool Required { get; set; }
     [Parameter] public string? Hint { get; set; }
     [Parameter] public TValue? Value { get; set; }
@@ -77,8 +79,11 @@ else
             await JS.InvokeVoidAsync("priceInput.attach", InputElement);
     }
 
-    private string Fmt(object? value) =>
-        string.Format(Cn, NoGrouping ? "{0:0.##}" : "{0:#,0.##}", value);
+    private string Fmt(object? value)
+    {
+        var text = string.Format(Cn, NoGrouping ? "{0:0.##}" : "{0:#,0.##}", value);
+        return PersianDigits ? FaDigits.Digits(text) : text;
+    }
 
     private async Task HandleInput(ChangeEventArgs e)
     {
@@ -123,6 +128,7 @@ else
             if (code >= 0x06F0 && code <= 0x06F9) c = (char)(code - 0x06F0 + '0');
             else if (code >= 0x0660 && code <= 0x0669) c = (char)(code - 0x0660 + '0');
             if (char.IsAsciiDigit(c)) sb.Append(c);
+            else if (c == '-' && sb.Length == 0) sb.Append(c); // فقط علامت منفیِ ابتدایی
             else if (c == '.' && !dotSeen) { dotSeen = true; sb.Append(c); }
         }
         return sb.ToString();

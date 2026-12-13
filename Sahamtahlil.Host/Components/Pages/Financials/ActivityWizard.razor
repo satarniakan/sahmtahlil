@@ -61,7 +61,7 @@ else if (step == 1)
         <div class="text-body-secondary small mb-3">گزارش فعالیت ماهانه همیشه یک ماه است؛ سال و ماه پایان دوره را انتخاب کنید.</div>
         <div class="row g-3">
             <div class="col-md-4">
-                <AppNumberField TValue="int" @bind-Value="periodYear" Label="سال (جلالی)" Required="true" />
+                <AppNumberField TValue="int" @bind-Value="periodYear" Label="سال (جلالی)" Required="true" NoGrouping="true" PersianDigits="true" />
             </div>
             <div class="col-md-4">
                 <label class="form-label">ماه</label>
