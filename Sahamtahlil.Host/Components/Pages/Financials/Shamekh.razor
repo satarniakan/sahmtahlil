@@ -16,11 +16,68 @@
         <div class="text-body-secondary small">تحلیل تفسیری ماهانه؛ بالای ۵۰ بهتر، روی ۵۰ بدون تغییر، زیر ۵۰ بدتر</div>
     </div>
     <AuthorizeView Policy="financials.manage">
-        <a href="/shamekh/new" class="btn btn-primary btn-sm">
-            <i class="bi bi-plus-lg me-1"></i>ثبت / خواندن گزارش
-        </a>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-primary btn-sm" disabled="@isBulkLoading" @onclick="BulkImportAsync">
+                @if (isBulkLoading)
+                {
+                    <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                    <span>در حال خواندن…</span>
+                }
+                else
+                {
+                    <i class="bi bi-cloud-arrow-down me-1"></i>
+                    <span>خواندن ماه‌های قبل</span>
+                }
+            </button>
+            <a href="/shamekh/new" class="btn btn-primary btn-sm">
+                <i class="bi bi-plus-lg me-1"></i>ثبت / خواندن گزارش
+            </a>
+        </div>
     </AuthorizeView>
 </div>
+
+@if (isBulkLoading)
+{
+    <div class="alert alert-info small">
+        <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+        @(bulkStatus ?? "در حال دریافت فهرست گزارش‌ها…")
+    </div>
+}
+else if (bulkError is not null)
+{
+    <div class="alert alert-danger small">@bulkError</div>
+}
+else if (bulkResult is not null)
+{
+    <div class="alert @(bulkResult.Failures.Any() ? "alert-warning" : "alert-success") small">
+        @if (bulkResult.Added.Any())
+        {
+            <div>
+                <i class="bi bi-check2-circle me-1"></i>
+                افزوده شد: @string.Join("، ", bulkResult.Added)
+            </div>
+        }
+        else
+        {
+            <div><i class="bi bi-info-circle me-1"></i>ماه جدیدی برای افزودن پیدا نشد.</div>
+        }
+        @if (bulkResult.SkippedExisting.Any())
+        {
+            <div class="text-body-secondary mt-1">
+                قبلاً ثبت بود: @FaDigits.Digits(bulkResult.SkippedExisting.Count.ToString()) ماه
+            </div>
+        }
+        @if (bulkResult.Failures.Any())
+        {
+            <ul class="mb-0 mt-1 ps-3">
+                @foreach (var failure in bulkResult.Failures)
+                {
+                    <li>@failure</li>
+                }
+            </ul>
+        }
+    </div>
+}
 
 @if (overview is null)
 {
@@ -220,6 +277,10 @@ else
     private ShamekhOverview? overview;
     private ChartModel chart = new();
     private int window = 12;
+    private bool isBulkLoading;
+    private string? bulkStatus;
+    private string? bulkError;
+    private ShamekhBulkResult? bulkResult;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -227,6 +288,36 @@ else
     {
         overview = await ShamekhService.GetOverviewAsync(window);
         chart = BuildChart(overview.Points);
+    }
+
+    private async Task BulkImportAsync()
+    {
+        if (isBulkLoading)
+            return;
+
+        isBulkLoading = true;
+        bulkError = null;
+        bulkResult = null;
+        bulkStatus = "در حال دریافت فهرست گزارش‌ها…";
+        try
+        {
+            bulkResult = await ShamekhService.ImportMissingAsync(
+                msg => _ = InvokeAsync(() =>
+                {
+                    bulkStatus = msg;
+                    StateHasChanged();
+                }));
+        }
+        catch (Exception ex)
+        {
+            bulkError = ex.Message;
+        }
+        finally
+        {
+            isBulkLoading = false;
+            bulkStatus = null;
+            await LoadAsync();
+        }
     }
 
     private async Task SetWindowAsync(int w)

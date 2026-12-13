@@ -20,6 +20,9 @@ public sealed class ShamekhTitleInfo
     public int? PeriodNo { get; init; }
 }
 
+/// <summary>یک لینک گزارش در صفحهٔ فهرست اتاق.</summary>
+public sealed record ShamekhListingEntry(string Title, string PostUrl);
+
 /// <summary>
 /// خواندن اعداد گزارش ماهانهٔ شامخ از PDF اتاق ایران.
 /// <para>
@@ -32,6 +35,10 @@ public sealed class ShamekhTitleInfo
 public static class ShamekhPdfParser
 {
     private static readonly Regex NumberPattern = new(@"(?<![\d/])\d{1,3}(?:[./]\d{1,2})?(?![\d/])", RegexOptions.Compiled);
+
+    private static readonly Regex AnchorPattern = new(
+        @"<a\s[^>]*href\s*=\s*[""']([^""']+)[""'][^>]*>(.*?)</a>",
+        RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex ListingTitlePattern = new(
         @"طرح شاخص مدیران خرید", RegexOptions.Compiled);
@@ -80,10 +87,18 @@ public static class ShamekhPdfParser
 
         int? year = null, monthNo = null, periodNo = null;
 
-        if (month.Success && int.TryParse(month.Groups[2].Value, out var y) && InRange(y))
+        if (month.Success)
         {
-            year = y;
-            monthNo = MonthIndex(month.Groups[1].Value);
+            // بعضی عنوان‌های سایت سال را سه‌رقمی تایپ کرده‌اند («شهریور404» = ۱۴۰۴)
+            var rawYear = month.Groups[2].Value;
+            if (rawYear.Length == 3)
+                rawYear = "1" + rawYear;
+
+            if (int.TryParse(rawYear, out var y) && InRange(y))
+            {
+                year = y;
+                monthNo = MonthIndex(month.Groups[1].Value);
+            }
         }
 
         if (period.Success && int.TryParse(period.Groups[1].Value, out var p) && p is > 0 and < 500)
@@ -94,12 +109,45 @@ public static class ShamekhPdfParser
 
     /// <summary>آیا متن صفحه، فهرست گزارش‌های شامخ است (نه یک گزارش)؟</summary>
     public static bool LooksLikeListing(string html) =>
-        Regex.Matches(html, @"<a\s[^>]*href=""[^""]+""[^>]*>(.*?)</a>", RegexOptions.Singleline)
-            .Select(m => StripTags(m.Groups[1].Value))
+        AnchorPattern.Matches(html)
+            .Select(m => StripTags(m.Groups[2].Value))
             .Count(t => ListingTitlePattern.IsMatch(t)) >= 2;
 
+    /// <summary>لینک همهٔ گزارش‌های ماهانهٔ شامخ در صفحهٔ فهرست اتاق (به‌ترتیب صفحه).</summary>
+    public static List<ShamekhListingEntry> ParseListing(string html, string baseUrl)
+    {
+        var entries = new List<ShamekhListingEntry>();
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri))
+            return entries;
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Match match in AnchorPattern.Matches(html))
+        {
+            var href = System.Net.WebUtility.HtmlDecode(match.Groups[1].Value).Trim();
+            var title = StripTags(match.Groups[2].Value);
+
+            if (title.Trim() is "طرح شامخ" or "شامخ")
+                continue; // لینک ناوبری به خودِ فهرست
+
+            if (!title.Contains("شاخص مدیران خرید") &&
+                !title.Contains("PMI", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (!Uri.TryCreate(baseUri, href, out var uri) ||
+                uri.AbsolutePath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (!seen.Add(uri.ToString()))
+                continue;
+
+            entries.Add(new ShamekhListingEntry(title, uri.ToString()));
+        }
+
+        return entries;
+    }
+
     private static readonly Regex MonthPattern = new(
-        @"(?<!\p{L})(فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)\s*(?:ماه)?\s*[_-]?\s*(\d{4})",
+        @"(?<!\p{L})(فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)\s*(?:ماه)?\s*[_-]?\s*(\d{3,4})",
         RegexOptions.Compiled);
 
     private static bool InRange(int year) => year is >= 1300 and <= 1500;

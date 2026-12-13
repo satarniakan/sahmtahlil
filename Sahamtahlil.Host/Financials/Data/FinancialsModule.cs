@@ -85,7 +85,8 @@ public sealed class FinancialsModule : ISahamtahlilModule
             e.Property(x => x.IndustryUnadjusted).HasPrecision(5, 2);
             e.Property(x => x.SourceUrl).HasMaxLength(500);
             e.Property(x => x.Note).HasMaxLength(1000);
-            e.HasIndex(x => new { x.PeriodYear, x.PeriodMonth }).IsUnique();
+            // رکوردهای حذف‌شدهٔ نرم نباید ماه را اشغال کنند؛ وگرنه دوباره قابل ثبت نیست
+            e.HasIndex(x => new { x.PeriodYear, x.PeriodMonth }).IsUnique().HasFilter("[IsDeleted] = 0");
         });
     }
 }

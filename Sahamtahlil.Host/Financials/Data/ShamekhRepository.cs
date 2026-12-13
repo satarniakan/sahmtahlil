@@ -7,6 +7,7 @@ namespace Sahamtahlil.Host.Financials.Data;
 public interface IShamekhRepository
 {
     Task AddAsync(ShamekhReport report);
+    void Detach(ShamekhReport report);
     Task<ShamekhReport?> GetByIdAsync(int id);
     Task<List<ShamekhReport>> GetAllAsync();
     Task<ShamekhReport?> FindDuplicateAsync(int year, int month, int? excludeId = null);
@@ -20,6 +21,8 @@ public sealed class ShamekhRepository : IShamekhRepository
     public ShamekhRepository(SahamtahlilDbContext context) => _context = context;
 
     public async Task AddAsync(ShamekhReport report) => await _context.Set<ShamekhReport>().AddAsync(report);
+
+    public void Detach(ShamekhReport report) => _context.Entry(report).State = EntityState.Detached;
 
     public Task<ShamekhReport?> GetByIdAsync(int id) =>
         _context.Set<ShamekhReport>().FirstOrDefaultAsync(r => r.Id == id);

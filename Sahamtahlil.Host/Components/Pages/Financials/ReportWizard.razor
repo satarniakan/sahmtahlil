@@ -13,6 +13,7 @@
 @inject AnalysisService AnalysisService
 @inject CodalExcelParser Parser
 @inject CodalClient Codal
+@inject TsetmcClient Tsetmc
 @inject NavigationManager NavigationManager
 @inject Sahamtahlil.Host.Services.ToastService ToastService
 <PageTitle>ثبت و تحلیل گزارش</PageTitle>
@@ -545,10 +546,23 @@ else if (step == 5 && analysis is not null)
         createNew = e.Value is true || (e.Value?.ToString() is "true" or "True");
     }
 
-    private void PickNewInstrument(TsetmcInstrument instrument)
+    private async Task PickNewInstrument(TsetmcInstrument instrument)
     {
         newName = PersianSearch.Normalize(instrument.Name);
         newSymbol = PersianSearch.Normalize(instrument.Symbol);
+
+        // صنعت از گروه صنعتی tsetmc؛ پیشنهاد پروفایل در مرحلهٔ بعد از همین صنعت ساخته می‌شود
+        try
+        {
+            var code = await Tsetmc.GetIndustryGroupAsync(instrument.InsCode);
+            var option = IndustryCatalog.FromTsetmcGroup(code);
+            if (option is not null)
+                newIndustry = option.Title;
+        }
+        catch (Exception)
+        {
+            // بهترین تلاش؛ انتخاب دستی صنعت باقی می‌ماند
+        }
     }
 
     private async Task SubmitCompanyStep()

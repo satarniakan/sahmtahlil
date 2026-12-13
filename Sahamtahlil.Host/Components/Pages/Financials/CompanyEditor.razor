@@ -8,6 +8,7 @@
 @using Sahamtahlil.Host.Financials.Services
 @using Sahamtahlil.Domain.Queries
 @inject CompanyService CompanyService
+@inject TsetmcClient Tsetmc
 @inject NavigationManager NavigationManager
 @inject Sahamtahlil.Host.Services.ToastService ToastService
 <PageTitle>@(Id is null ? "شرکت جدید" : "ویرایش شرکت")</PageTitle>
@@ -90,13 +91,33 @@ else
         notFound = model is null;
     }
 
-    private void PickInstrument(TsetmcInstrument instrument)
+    private async Task PickInstrument(TsetmcInstrument instrument)
     {
         if (model is null)
             return;
 
         model.Name = PersianSearch.Normalize(instrument.Name);
         model.Symbol = PersianSearch.Normalize(instrument.Symbol);
+        await FillIndustryAsync(instrument.InsCode);
+    }
+
+    // صنعت و پروفایل از گروه صنعتی tsetmc پر می‌شود؛ اگر در دسترس نبود، انتخاب دستی باقی می‌ماند
+    private async Task FillIndustryAsync(string insCode)
+    {
+        try
+        {
+            var code = await Tsetmc.GetIndustryGroupAsync(insCode);
+            var option = IndustryCatalog.FromTsetmcGroup(code);
+            if (option is null || model is null)
+                return;
+
+            model.Industry = option.Title;
+            model.Profile = option.SuggestedProfile;
+        }
+        catch (Exception)
+        {
+            // بهترین تلاش؛ خطای سرویس نباید انتخاب نماد را خراب کند
+        }
     }
 
     private async Task SaveAsync()

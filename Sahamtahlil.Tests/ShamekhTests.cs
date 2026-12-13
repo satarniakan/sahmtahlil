@@ -30,6 +30,41 @@ public class ShamekhTests
         Assert.Null(result.PeriodYear);
     }
 
+    [Fact]
+    public void ParseTitle_UnderstandsThreeDigitYearTypo()
+    {
+        // عنوان «شهریور404» در سایت اتاق واقعاً با سه رقم سال منتشر شده است
+        var result = ShamekhPdfParser.ParseTitle("طرح شاخص مدیران خرید(PMI)-شهریور404");
+
+        Assert.Equal(1404, result.PeriodYear);
+        Assert.Equal(6, result.PeriodMonth);
+    }
+
+    // ——— فهرست صفحهٔ اتاق ———
+
+    [Fact]
+    public void ParseListing_SkipsNavLinksPdfsAndReturnsPostsWithAbsoluteUrls()
+    {
+        const string html = """
+            <ul>
+              <li><a href="/category/طرح-شامخ/">طرح شامخ</a></li>
+              <li><a href="/44622/"><h2>شاخص مدیران خرید (PMI) مهر ماه 1405</h2></a></li>
+              <li><a href='/44612-2/'>شاخص مدیران خرید(PMI)-شهریور404</a></li>
+              <li><a href="https://iccima.ir/files/x.pdf">شاخص مدیران خرید مهر 1405</a></li>
+              <li><a href="https://iccima.ir/999/">گزارش دیگر</a></li>
+              <li><a href="https://iccima.ir/44622/">شاخص مدیران خرید (PMI) مهر ماه 1405</a></li>
+            </ul>
+            """;
+
+        var entries = ShamekhPdfParser.ParseListing(html, "https://iccima.ir/%d8%b7%d8%b1%d8%ad-%d8%b4%d8%a7%d9%85%d8%ae/");
+
+        Assert.Equal(2, entries.Count);
+        Assert.Equal("https://iccima.ir/44622/", entries[0].PostUrl);
+        Assert.Contains("مهر", entries[0].Title);
+        Assert.Equal("https://iccima.ir/44612-2/", entries[1].PostUrl);
+        Assert.Contains("شهریور404", entries[1].Title);
+    }
+
     // ——— متن PDF: برچسب‌های برعکس و معمولی ———
 
     [Fact]

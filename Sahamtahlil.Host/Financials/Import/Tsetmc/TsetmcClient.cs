@@ -23,6 +23,7 @@ public sealed class TsetmcInstrument
 public sealed class TsetmcClient
 {
     private const string SearchBase = "https://cdn.tsetmc.com/api/Instrument/GetInstrumentSearch/";
+    private const string InfoBase = "https://cdn.tsetmc.com/api/Instrument/GetInstrumentInfo/";
 
     // DNS محلی برای این دامنه هم ناپایدار است؛ آخرین IP سالم cdn.tsetmc.com
     private static readonly Dictionary<string, string> FallbackIps = new(StringComparer.OrdinalIgnoreCase)
@@ -100,6 +101,34 @@ public sealed class TsetmcClient
             return results
                 .OrderBy(r => string.Equals(PersianSearch.Normalize(r.Symbol), normalized, StringComparison.Ordinal) ? 0 : 1)
                 .ToList();
+        }
+    }
+
+    /// <summary>کد گروه صنعتی نماد (cSecVal) از صفحهٔ اطلاعات نماد در tsetmc؛ اگر نبود null.</summary>
+    public async Task<int?> GetIndustryGroupAsync(string insCode, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(insCode))
+            return null;
+
+        var body = await GetAsync(InfoBase + Uri.EscapeDataString(insCode), ct);
+
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(body);
+        }
+        catch (JsonException)
+        {
+            throw new TsetmcException("پاسخ سرویس نمادها ساختار مورد انتظار را نداشت.");
+        }
+
+        using (doc)
+        {
+            if (!doc.RootElement.TryGetProperty("instrumentInfo", out var info) ||
+                !info.TryGetProperty("sector", out var sector))
+                return null;
+
+            return int.TryParse(Str(sector, "cSecVal"), out var code) ? code : null;
         }
     }
 

@@ -63,6 +63,13 @@ public sealed class ShamekhOverview
     public string? ComparedToLabel { get; init; }
 }
 
+public sealed class ShamekhBulkResult
+{
+    public List<string> Added { get; init; } = [];
+    public List<string> SkippedExisting { get; init; } = [];
+    public List<string> Failures { get; init; } = [];
+}
+
 public sealed class ShamekhImportResult
 {
     public string? Title { get; init; }
@@ -222,6 +229,76 @@ public sealed class ShamekhService
             ExistingId = existingId,
             Warnings = warnings
         };
+    }
+
+    /// <summary>
+    /// همهٔ گزارش‌های فهرست اتاق را می‌خواند و ماه‌هایی را که هنوز ثبت نشده‌اند اضافه می‌کند.
+    /// برای هر ماه یک درخواست صفحه و یک دانلود PDF می‌زند؛ پیشرفت با <paramref name="progress"/> گزارش می‌شود.
+    /// </summary>
+    public async Task<ShamekhBulkResult> ImportMissingAsync(
+        Action<string>? progress = null, CancellationToken ct = default)
+    {
+        var entries = await _client.ListAsync(ct);
+        var result = new ShamekhBulkResult();
+
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            var title = ShamekhPdfParser.ParseTitle(entry.Title);
+
+            if (title.PeriodYear is null || title.PeriodMonth is null)
+            {
+                result.Failures.Add($"دورهٔ «{entry.Title}» خوانده نشد؛ دستی ثبت کنید.");
+                continue;
+            }
+
+            var label = ShamekhMonths.PeriodLabel(title.PeriodYear.Value, title.PeriodMonth.Value);
+            progress?.Invoke($"در حال خواندن {label} ({FaDigits.Digits((i + 1).ToString())} از {FaDigits.Digits(entries.Count.ToString())})…");
+
+            if (await _uow.Shamekh.FindDuplicateAsync(title.PeriodYear.Value, title.PeriodMonth.Value) is not null)
+            {
+                result.SkippedExisting.Add(label);
+                continue;
+            }
+
+            ShamekhReport? pending = null;
+            try
+            {
+                var doc = await _client.ReadAsync(entry.PostUrl, ct);
+                var values = ShamekhPdfParser.ParseText(ShamekhPdfParser.ExtractText(doc.PdfBytes));
+
+                if (values.HeadlineAdjusted is null)
+                {
+                    result.Failures.Add($"عدد شامخ {label} از PDF خوانده نشد.");
+                    continue;
+                }
+
+                pending = new ShamekhReport
+                {
+                    PeriodYear = title.PeriodYear.Value,
+                    PeriodMonth = title.PeriodMonth.Value,
+                    PeriodNo = title.PeriodNo,
+                    HeadlineAdjusted = values.HeadlineAdjusted.Value,
+                    HeadlineUnadjusted = values.HeadlineUnadjusted,
+                    IndustryAdjusted = values.IndustryAdjusted,
+                    IndustryUnadjusted = values.IndustryUnadjusted,
+                    SourceUrl = doc.PostUrl
+                };
+                await _uow.Shamekh.AddAsync(pending);
+                await _uow.CompleteAsync();
+
+                result.Added.Add(label);
+            }
+            catch (Exception ex)
+            {
+                // رکورد ناموفق نباید در ChangeTracker بماند؛ ذخیرهٔ ماه‌های بعدی هم شکست می‌خورد
+                if (pending is not null)
+                    _uow.Shamekh.Detach(pending);
+                result.Failures.Add($"{label}: {ex.Message}");
+            }
+        }
+
+        return result;
     }
 
     private static void ValidateRange(decimal? value, string title)

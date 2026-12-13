@@ -53,6 +53,16 @@ public sealed class IccimaShamekhClient
         _http.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "fa-IR,fa;q=0.9,en;q=0.8");
     }
 
+    /// <summary>لینک همهٔ گزارش‌های منتشرشده در صفحهٔ فهرست اتاق (جدیدترین اول).</summary>
+    public async Task<List<ShamekhListingEntry>> ListAsync(CancellationToken ct = default)
+    {
+        var html = await GetHtmlAsync(ListingUrl, ct);
+        var entries = ShamekhPdfParser.ParseListing(html, ListingUrl);
+        if (entries.Count == 0)
+            throw new IccimaException("در صفحهٔ فهرست اتاق، لینک گزارش شامخ پیدا نشد.");
+        return entries;
+    }
+
     /// <summary>آخرین گزارش منتشرشده را می‌خواند؛ اگر نشانی داده شود همان نشانی.</summary>
     public async Task<IccimaShamekhDocument> ReadAsync(string? url, CancellationToken ct = default)
     {

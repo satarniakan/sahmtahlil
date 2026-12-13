@@ -50,7 +50,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("OccurredAt");
 
-                    b.ToTable("AuditLogs", (string)null);
+                    b.ToTable("AuditLogs");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
@@ -229,7 +229,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("UserId", "OccurredAtUtc");
 
-                    b.ToTable("LoginHistories", (string)null);
+                    b.ToTable("LoginHistories");
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.Notification", b =>
@@ -270,7 +270,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("UserId", "IsRead");
 
-                    b.ToTable("Notifications", (string)null);
+                    b.ToTable("Notifications");
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.NumberSequence", b =>
@@ -293,7 +293,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasKey("Name");
 
-                    b.ToTable("NumberSequences", (string)null);
+                    b.ToTable("NumberSequences");
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.OtpCode", b =>
@@ -327,7 +327,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("PhoneNumber");
 
-                    b.ToTable("OtpCodes", (string)null);
+                    b.ToTable("OtpCodes");
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.OtpThrottle", b =>
@@ -350,7 +350,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasKey("PhoneNumber");
 
-                    b.ToTable("OtpThrottles", (string)null);
+                    b.ToTable("OtpThrottles");
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.OutboxMessage", b =>
@@ -403,7 +403,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("Status", "Attempts");
 
-                    b.ToTable("OutboxMessages", (string)null);
+                    b.ToTable("OutboxMessages");
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.Payment", b =>
@@ -464,7 +464,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("UserId", "Status");
 
-                    b.ToTable("Payments", (string)null);
+                    b.ToTable("Payments");
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.PushSubscription", b =>
@@ -505,7 +505,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("PushSubscriptions", (string)null);
+                    b.ToTable("PushSubscriptions");
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.Setting", b =>
@@ -522,7 +522,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasKey("Key");
 
-                    b.ToTable("Settings", (string)null);
+                    b.ToTable("Settings");
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.UserApiToken", b =>
@@ -569,7 +569,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("UserId", "IsRevoked");
 
-                    b.ToTable("ApiTokens", (string)null);
+                    b.ToTable("ApiTokens");
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Identity.ApplicationUser", b =>
@@ -1010,7 +1010,8 @@ namespace Sahamtahlil.Host.Migrations
                     b.HasIndex("IsDeleted");
 
                     b.HasIndex("PeriodYear", "PeriodMonth")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("ShamekhReports", (string)null);
                 });
