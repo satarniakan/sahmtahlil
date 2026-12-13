@@ -83,7 +83,8 @@ public sealed class AppNavProvider : INavProvider
         NavItem.Group("تحلیل مالی", "bi-graph-up-arrow",
             NavItem.Link("شرکت‌ها", "companies", "bi-building", "financials.view"),
             NavItem.Link("فعالیت ماهانه", "activities", "bi-calendar-month", "financials.view"),
-            NavItem.Link("شامخ", "shamekh", "bi-graph-up-arrow", "financials.view")),
+            NavItem.Link("شامخ", "shamekh", "bi-graph-up-arrow", "financials.view"),
+            NavItem.Link("تراز پرداخت کشور", "bop", "bi-globe2", "financials.view")),
 
         // مدیریت کاربران، مجوزها و پیام‌رسانی
         NavItem.Group("مدیریت", "bi-shield-lock",
@@ -135,6 +136,7 @@ public static class AppSetup
         services.AddScoped<IPeriodReportRepository, PeriodReportRepository>();
         services.AddScoped<IPeriodActivityRepository, PeriodActivityRepository>();
         services.AddScoped<IShamekhRepository, ShamekhRepository>();
+        services.AddScoped<IBopYearRepository, BopYearRepository>();
         services.AddScoped<IFinancialsUnitOfWork, FinancialsUnitOfWork>();
         services.AddScoped<CompanyService>();
         services.AddScoped<ReportService>();
@@ -142,6 +144,7 @@ public static class AppSetup
         services.AddScoped<ActivityService>();
         services.AddScoped<ActivityAnalysisService>();
         services.AddScoped<ShamekhService>();
+        services.AddScoped<BopService>();
         services.AddSingleton<IccimaShamekhClient>();
         services.AddSingleton<CodalExcelParser>();
         services.AddSingleton<CodalClient>();

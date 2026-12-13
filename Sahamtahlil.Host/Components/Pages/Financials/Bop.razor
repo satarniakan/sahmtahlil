@@ -1,0 +1,389 @@
+@* Sahamtahlil.Host/Components/Pages/Financials/Bop.razor *@
+@page "/bop"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "financials.view")]
+@using System.Globalization
+@using System.Net
+@using System.Text
+@using Sahamtahlil.Host.Financials.Entities
+@using Sahamtahlil.Host.Financials.Services
+@inject BopService BopService
+@inject Sahamtahlil.Host.Services.ToastService ToastService
+@inject IJSRuntime JS
+<PageTitle>تراز پرداخت کشور</PageTitle>
+
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="mb-1">تراز پرداخت کشور</h3>
+        <div class="text-body-secondary small">حساب جاری، صادرات، ترازها و خالص ورود سرمایه — داده‌های سالانه</div>
+    </div>
+    <AuthorizeView Policy="financials.manage">
+        <button type="button" class="btn btn-primary btn-sm" @onclick="NewAsync">
+            <i class="bi bi-plus-lg me-1"></i>افزودن سال جدید
+        </button>
+    </AuthorizeView>
+</div>
+
+@if (showForm && form is not null)
+{
+    <div class="card-panel mb-3" style="max-width: 720px;">
+        <h6 class="form-section-title">
+            <i class="bi bi-calendar-plus"></i>@(form.Id == 0 ? "افزودن سال جدید" : $"ویرایش سال {FaDigits.Digits(form.Year.ToString())}")
+        </h6>
+        <div class="row g-2">
+            <div class="col-sm-4">
+                <AppNumberField TValue="int" @bind-Value="form.Year" Label="سال (جلالی)" Required="true" NoGrouping="true" PersianDigits="true" />
+            </div>
+        </div>
+        <div class="text-body-secondary small mb-2">اقلام کالا</div>
+        <div class="row g-2">
+            <div class="col-sm-4">
+                <AppNumberField TValue="decimal?" @bind-Value="form.GoodsExports" Label="صادرات کالا" Required="true" />
+            </div>
+            <div class="col-sm-4">
+                <AppNumberField TValue="decimal?" @bind-Value="form.GoodsImports" Label="واردات کالا" Required="true" />
+            </div>
+        </div>
+        <div class="text-body-secondary small mb-2">اقلام خدمات</div>
+        <div class="row g-2">
+            <div class="col-sm-4">
+                <AppNumberField TValue="decimal?" @bind-Value="form.ServicesExports" Label="صادرات خدمات" Required="true" />
+            </div>
+            <div class="col-sm-4">
+                <AppNumberField TValue="decimal?" @bind-Value="form.ServicesImports" Label="واردات خدمات" Required="true" />
+            </div>
+        </div>
+        <div class="text-body-secondary small mb-2">ترکیب صادرات و سرمایه</div>
+        <div class="row g-2">
+            <div class="col-sm-4">
+                <AppNumberField TValue="decimal?" @bind-Value="form.OilGasExports" Label="صادرات نفت و گاز" Required="true" />
+            </div>
+            <div class="col-sm-4">
+                <AppNumberField TValue="decimal?" @bind-Value="form.NonOilExports" Label="صادرات غیرنفتی" Required="true" />
+            </div>
+            <div class="col-sm-4">
+                <AppNumberField TValue="decimal?" @bind-Value="form.NetCapitalInflow" Label="خالص ورود سرمایه" Required="true"
+                                Hint="می‌تواند منفی باشد؛ برای خروج سرمایه علامت منفی بگذارید." />
+            </div>
+        </div>
+        <div class="form-text mb-3">مجموع صادرات/واردات کالا و خدمات، تراز تجاری و تراز حساب جاری خودکار از همین اقلام محاسبه می‌شوند.</div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-primary" disabled="@isSaving" @onclick="SaveAsync">
+                <i class="bi bi-check-lg me-1"></i>ذخیره
+            </button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm">انصراف</button>
+        </div>
+    </div>
+}
+
+@if (rows is null)
+{
+    <div class="card-panel"><LoadingSkeleton /></div>
+}
+else if (rows.Count == 0)
+{
+    <div class="card-panel text-center text-body-secondary py-5">
+        <i class="bi bi-globe2 fs-3 d-block mb-2"></i>
+        هنوز داده‌ای برای تراز پرداخت ثبت نشده است.
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-3">
+        @foreach (var chart in charts)
+        {
+            <div class="col-lg-6">
+                <div class="card-panel h-100">
+                    <h6 class="form-section-title mb-1"><i class="bi bi-graph-up"></i>@chart.Title</h6>
+                    <div class="d-flex flex-wrap gap-3 small mb-2">
+                        @foreach (var (name, color) in chart.Legend)
+                        {
+                            <span class="d-inline-flex align-items-center gap-1">
+                                <span style="display:inline-block;width:14px;height:3px;background:@color;border-radius:2px"></span>
+                                @name
+                            </span>
+                        }
+                    </div>
+                    <div dir="ltr">
+                        <svg viewBox="0 0 @ChartW @ChartH" class="w-100" style="height:auto;max-height:280px" role="img"
+                             aria-label="@chart.Title">
+                            @((MarkupString)chart.Svg)
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="card-panel">
+        <h6 class="form-section-title"><i class="bi bi-table"></i>داده‌های سالانه</h6>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>سال</th>
+                        <th class="text-end">صادرات کالا</th>
+                        <th class="text-end">واردات کالا</th>
+                        <th class="text-end">صادرات خدمات</th>
+                        <th class="text-end">واردات خدمات</th>
+                        <th class="text-end">نفت و گاز</th>
+                        <th class="text-end">غیرنفتی</th>
+                        <th class="text-end">خالص ورود سرمایه</th>
+                        <th class="text-end">تراز تجاری</th>
+                        <th class="text-end">تراز حساب جاری</th>
+                        <th class="text-end">عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in rows)
+                    {
+                        <tr>
+                            <td>@FaDigits.Digits(row.Year.ToString())</td>
+                            <td class="text-end" dir="ltr">@BopFormat.Number(row.GoodsExports)</td>
+                            <td class="text-end" dir="ltr">@BopFormat.Number(row.GoodsImports)</td>
+                            <td class="text-end text-body-secondary" dir="ltr">@BopFormat.Number(row.ServicesExports)</td>
+                            <td class="text-end text-body-secondary" dir="ltr">@BopFormat.Number(row.ServicesImports)</td>
+                            <td class="text-end" dir="ltr">@BopFormat.Number(row.OilGasExports)</td>
+                            <td class="text-end" dir="ltr">@BopFormat.Number(row.NonOilExports)</td>
+                            <td class="text-end">
+                                <span dir="ltr" class="@(row.NetCapitalInflow < 0 ? "text-danger" : "")">@BopFormat.Number(row.NetCapitalInflow)</span>
+                            </td>
+                            <td class="text-end">
+                                <span dir="ltr" class="@(row.TradeBalance < 0 ? "text-danger" : "")">@BopFormat.Number(row.TradeBalance)</span>
+                            </td>
+                            <td class="text-end fw-semibold">
+                                <span dir="ltr" class="@(row.CurrentAccountBalance < 0 ? "text-danger" : "")">@BopFormat.Number(row.CurrentAccountBalance)</span>
+                            </td>
+                            <td class="text-end">
+                                <AuthorizeView Policy="financials.manage">
+                                    <div class="d-inline-flex gap-1">
+                                        <button class="btn btn-sm btn-outline-secondary" title="ویرایش" @onclick="() => EditAsync(row.Row.Id)">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger" title="حذف" @onclick="() => DeleteAsync(row.Row.Id)">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </AuthorizeView>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="text-body-secondary small mt-1">
+            تراز تجاری = صادرات کالا منهای واردات کالا؛ تراز حساب جاری = صادرات کالا و خدمات منهای واردات کالا و خدمات.
+        </div>
+    </div>
+}
+
+@code {
+    private const double ChartW = 760;
+    private const double ChartH = 260;
+    private const double PadL = 56;
+    private const double PadR = 14;
+    private const double PadT = 12;
+    private const double PadB = 34;
+
+    private List<BopYearView>? rows;
+    private List<ChartModel> charts = [];
+    private BopYearFormModel? form;
+    private bool showForm;
+    private bool isSaving;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        rows = await BopService.GetAllAsync();
+        charts = rows.Count == 0 ? [] : BuildCharts(rows);
+    }
+
+    private async Task NewAsync()
+    {
+        form = await BopService.GetFormAsync(null);
+        showForm = form is not null;
+    }
+
+    private async Task EditAsync(int id)
+    {
+        form = await BopService.GetFormAsync(id);
+        if (form is null)
+        {
+            ToastService.ShowError("رکورد سال موردنظر پیدا نشد.");
+            return;
+        }
+        showForm = true;
+    }
+
+    private void CancelForm()
+    {
+        showForm = false;
+        form = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (form is null)
+            return;
+
+        isSaving = true;
+        try
+        {
+            await BopService.SaveAsync(form);
+            ToastService.ShowSuccess("داده‌های سال ذخیره شد.");
+            CancelForm();
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "رکورد این سال حذف شود؟"))
+            return;
+
+        try
+        {
+            await BopService.DeleteAsync(id);
+            ToastService.ShowSuccess("رکورد سال حذف شد.");
+            CancelForm();
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError(ex.Message);
+        }
+    }
+
+    private sealed record SeriesSpec(string Name, string Color, Func<BopYearView, decimal> Value);
+
+    private sealed class ChartModel
+    {
+        public string Title = "";
+        public List<(string Name, string Color)> Legend = [];
+        public string Svg = "";
+    }
+
+    private static List<ChartModel> BuildCharts(List<BopYearView> rows) =>
+    [
+        BuildChart(rows, "حساب جاری — صادرات و واردات کالا و خدمات",
+            new SeriesSpec("صادرات کالا و خدمات", "#0d6efd", r => r.TotalExports),
+            new SeriesSpec("واردات کالا و خدمات", "#dc3545", r => r.TotalImports)),
+
+        BuildChart(rows, "صادرات — نفت و گاز در برابر غیرنفتی",
+            new SeriesSpec("صادرات نفت و گاز", "#fd7e14", r => r.OilGasExports),
+            new SeriesSpec("صادرات غیرنفتی", "#198754", r => r.NonOilExports),
+            new SeriesSpec("صادرات کالا", "#6f42c1", r => r.GoodsExports)),
+
+        BuildChart(rows, "تراز تجاری و تراز حساب جاری",
+            new SeriesSpec("تراز تجاری", "#0d6efd", r => r.TradeBalance),
+            new SeriesSpec("تراز حساب جاری", "#dc3545", r => r.CurrentAccountBalance)),
+
+        BuildChart(rows, "خالص ورود سرمایه",
+            new SeriesSpec("خالص ورود سرمایه", "#6f42c1", r => r.NetCapitalInflow))
+    ];
+
+    private static ChartModel BuildChart(List<BopYearView> rows, string title, params SeriesSpec[] series)
+    {
+        var model = new ChartModel { Title = title };
+        model.Legend.AddRange(series.Select(s => (s.Name, s.Color)));
+
+        var values = series.SelectMany(s => rows.Select(r => (double)s.Value(r))).ToList();
+        var min = Math.Min(0, values.Min());
+        var max = Math.Max(0, values.Max());
+        var (low, high, step) = NiceScale(min, max);
+
+        double X(int i) => rows.Count == 1
+            ? ChartW / 2
+            : PadL + i * (ChartW - PadL - PadR) / (rows.Count - 1);
+
+        double Y(double v) => PadT + (high - v) * (ChartH - PadT - PadB) / (high - low);
+
+        var sb = new StringBuilder();
+
+        for (var v = low; v <= high + step * 0.001; v += step)
+        {
+            var zeroLine = Math.Abs(v) < step * 0.001 && low < 0;
+            sb.Append($"<line x1=\"{Fmt(PadL)}\" y1=\"{Fmt(Y(v))}\" x2=\"{Fmt(ChartW - PadR)}\" y2=\"{Fmt(Y(v))}\"")
+              .Append($" stroke=\"{(zeroLine ? "#adb5bd" : "#e9ecef")}\" stroke-width=\"1\"")
+              .Append(zeroLine ? " stroke-dasharray=\"5 4\"" : "")
+              .Append("/>")
+              .Append($"<text x=\"{Fmt(PadL - 8)}\" y=\"{Fmt(Y(v) + 4)}\" text-anchor=\"end\" font-size=\"11\" fill=\"#6c757d\">")
+              .Append(AxisLabel(v, step))
+              .Append("</text>");
+        }
+
+        foreach (var s in series)
+        {
+            var coords = rows
+                .Select((r, i) => (X: X(i), Y: Y((double)s.Value(r)), Row: r))
+                .ToList();
+
+            sb.Append("<polyline points=\"")
+              .Append(string.Join(" ", coords.Select(c => $"{Fmt(c.X)},{Fmt(c.Y)}")))
+              .Append($"\" fill=\"none\" stroke=\"{s.Color}\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>");
+
+            foreach (var c in coords)
+            {
+                var tooltip = $"{FaDigits.Digits(c.Row.Year.ToString())} — {s.Name}: {BopFormat.Number(s.Value(c.Row))}";
+                sb.Append($"<circle cx=\"{Fmt(c.X)}\" cy=\"{Fmt(c.Y)}\" r=\"3.5\" fill=\"{s.Color}\" stroke=\"#fff\" stroke-width=\"1.5\">")
+                  .Append("<title>").Append(WebUtility.HtmlEncode(tooltip)).Append("</title></circle>");
+            }
+        }
+
+        var labelStep = Math.Max(1, (int)Math.Ceiling(rows.Count / 9.0));
+        var labelIndexes = new List<int>();
+        for (var i = 0; i < rows.Count; i += labelStep)
+            labelIndexes.Add(i);
+        if ((rows.Count - 1) % labelStep != 0)
+            labelIndexes.Add(rows.Count - 1);
+
+        foreach (var i in labelIndexes)
+        {
+            sb.Append($"<text x=\"{Fmt(X(i))}\" y=\"{Fmt(ChartH - 10)}\" text-anchor=\"middle\" font-size=\"11\" fill=\"#6c757d\">")
+              .Append(WebUtility.HtmlEncode(FaDigits.Digits(rows[i].Year.ToString())))
+              .Append("</text>");
+        }
+
+        model.Svg = sb.ToString();
+        return model;
+    }
+
+    private static (double Low, double High, double Step) NiceScale(double min, double max)
+    {
+        if (max - min < 1e-9)
+        {
+            min -= 1;
+            max += 1;
+        }
+
+        var raw = (max - min) / 5.0;
+        var mag = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+        var norm = raw / mag;
+        var step = (norm < 1.5 ? 1 : norm < 3.5 ? 2 : norm < 7.5 ? 5 : 10) * mag;
+        var low = Math.Floor(min / step) * step;
+        var high = Math.Ceiling(max / step) * step;
+        if (high - low < step)
+            high = low + step;
+
+        return (low, high, step);
+    }
+
+    private static string Fmt(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+
+    private static string AxisLabel(double v, double step)
+    {
+        var text = step < 1
+            ? v.ToString("0.#", CultureInfo.InvariantCulture)
+            : Math.Round(v).ToString("N0", CultureInfo.InvariantCulture);
+        return FaDigits.Digits(text.Replace(',', '٬'));
+    }
+}

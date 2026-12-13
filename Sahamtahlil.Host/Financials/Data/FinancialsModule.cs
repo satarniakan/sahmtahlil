@@ -76,6 +76,21 @@ public sealed class FinancialsModule : ISahamtahlilModule
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        builder.Entity<BopYear>(e =>
+        {
+            e.ToTable("BopYears");
+            // اعشار مبدأ (مثلاً خدمات) تا ۶ رقم نگه داشته می‌شود تا داده با فایل مرجع یکی بماند
+            e.Property(x => x.GoodsExports).HasPrecision(18, 6);
+            e.Property(x => x.GoodsImports).HasPrecision(18, 6);
+            e.Property(x => x.ServicesExports).HasPrecision(18, 6);
+            e.Property(x => x.ServicesImports).HasPrecision(18, 6);
+            e.Property(x => x.OilGasExports).HasPrecision(18, 6);
+            e.Property(x => x.NonOilExports).HasPrecision(18, 6);
+            e.Property(x => x.NetCapitalInflow).HasPrecision(18, 6);
+            // رکوردهای حذف‌شدهٔ نرم نباید سال را اشغال کنند؛ وگرنه دوباره قابل ثبت نیست
+            e.HasIndex(x => x.Year).IsUnique().HasFilter("[IsDeleted] = 0");
+        });
+
         builder.Entity<ShamekhReport>(e =>
         {
             e.ToTable("ShamekhReports");
