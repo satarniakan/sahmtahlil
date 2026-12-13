@@ -6,6 +6,7 @@ using Sahamtahlil.Host.Components.Layout;
 using Sahamtahlil.Host.Financials.Data;
 using Sahamtahlil.Host.Financials.Import;
 using Sahamtahlil.Host.Financials.Import.Codal;
+using Sahamtahlil.Host.Financials.Import.Iccima;
 using Sahamtahlil.Host.Financials.Import.Tsetmc;
 using Sahamtahlil.Host.Financials.Services;
 using Sahamtahlil.Infrastructure.Data;
@@ -81,7 +82,8 @@ public sealed class AppNavProvider : INavProvider
         // تحلیل مالی گزارش‌های شرکت‌ها
         NavItem.Group("تحلیل مالی", "bi-graph-up-arrow",
             NavItem.Link("شرکت‌ها", "companies", "bi-building", "financials.view"),
-            NavItem.Link("فعالیت ماهانه", "activities", "bi-calendar-month", "financials.view")),
+            NavItem.Link("فعالیت ماهانه", "activities", "bi-calendar-month", "financials.view"),
+            NavItem.Link("شامخ", "shamekh", "bi-graph-up-arrow", "financials.view")),
 
         // مدیریت کاربران، مجوزها و پیام‌رسانی
         NavItem.Group("مدیریت", "bi-shield-lock",
@@ -132,12 +134,15 @@ public static class AppSetup
         services.AddScoped<ICompanyRepository, CompanyRepository>();
         services.AddScoped<IPeriodReportRepository, PeriodReportRepository>();
         services.AddScoped<IPeriodActivityRepository, PeriodActivityRepository>();
+        services.AddScoped<IShamekhRepository, ShamekhRepository>();
         services.AddScoped<IFinancialsUnitOfWork, FinancialsUnitOfWork>();
         services.AddScoped<CompanyService>();
         services.AddScoped<ReportService>();
         services.AddScoped<AnalysisService>();
         services.AddScoped<ActivityService>();
         services.AddScoped<ActivityAnalysisService>();
+        services.AddScoped<ShamekhService>();
+        services.AddSingleton<IccimaShamekhClient>();
         services.AddSingleton<CodalExcelParser>();
         services.AddSingleton<CodalClient>();
         services.AddSingleton<TsetmcClient>();

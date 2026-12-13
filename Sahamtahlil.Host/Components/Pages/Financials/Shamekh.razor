@@ -1,0 +1,339 @@
+@* Sahamtahlil.Host/Components/Pages/Financials/Shamekh.razor *@
+@page "/shamekh"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "financials.view")]
+@using System.Text
+@using Sahamtahlil.Host.Financials.Entities
+@using Sahamtahlil.Host.Financials.Services
+@inject ShamekhService ShamekhService
+@inject Sahamtahlil.Host.Services.ToastService ToastService
+@inject IJSRuntime JS
+<PageTitle>شامخ</PageTitle>
+
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="mb-1">شامخ — شاخص مدیران خرید</h3>
+        <div class="text-body-secondary small">تحلیل تفسیری ماهانه؛ بالای ۵۰ بهتر، روی ۵۰ بدون تغییر، زیر ۵۰ بدتر</div>
+    </div>
+    <AuthorizeView Policy="financials.manage">
+        <a href="/shamekh/new" class="btn btn-primary btn-sm">
+            <i class="bi bi-plus-lg me-1"></i>ثبت / خواندن گزارش
+        </a>
+    </AuthorizeView>
+</div>
+
+@if (overview is null)
+{
+    <div class="card-panel"><LoadingSkeleton /></div>
+}
+else if (!overview.Rows.Any())
+{
+    <div class="card-panel text-center text-body-secondary py-5">
+        <i class="bi bi-graph-up-arrow fs-3 d-block mb-2"></i>
+        هنوز رکوردی از شامخ ثبت نشده است.
+        <div class="small mt-1">اولین گزارش را دستی وارد کنید یا از سایت اتاق ایران بخوانید.</div>
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-3">
+        <div class="col-lg-3 col-sm-6">
+            <div class="card-panel h-100">
+                <div class="text-body-secondary small">آخرین ماه</div>
+                <div class="d-flex align-items-center gap-2 mt-1">
+                    <span class="fs-3 fw-bold" dir="ltr">@ShamekhFormat.Number(overview.Latest!.HeadlineAdjusted)</span>
+                    <span class="badge @ShamekhStatusInfo.BadgeClass(overview.Latest.Status)">
+                        @ShamekhStatusInfo.Title(overview.Latest.Status)
+                    </span>
+                </div>
+                <div class="small mt-1">@overview.Latest.PeriodLabel</div>
+                @if (overview.Latest.PeriodNo is int no)
+                {
+                    <div class="text-body-secondary small">دورهٔ @FaDigits.Digits(no.ToString())</div>
+                }
+            </div>
+        </div>
+
+        <div class="col-lg-3 col-sm-6">
+            <div class="card-panel h-100">
+                <div class="text-body-secondary small">تغییر نسبت به ماه قبل</div>
+                @if (overview.LastDelta is decimal delta)
+                {
+                    <div class="fs-3 fw-bold mt-1 @(delta > 0 ? "text-success" : delta < 0 ? "text-danger" : "")" dir="ltr">
+                        @ShamekhFormat.Delta(delta)
+                    </div>
+                    <div class="small mt-1">نسبت به @overview.ComparedToLabel</div>
+                    <div class="text-body-secondary small">واحد: امتیاز شاخص</div>
+                }
+                else
+                {
+                    <div class="fs-3 fw-bold mt-1 text-body-secondary">—</div>
+                    <div class="small mt-1">شامخ ماه قبل ثبت نشده است.</div>
+                    <div class="text-body-secondary small">تغییر فقط با ماه پیاپی قبلی محاسبه می‌شود.</div>
+                }
+            </div>
+        </div>
+
+        <div class="col-lg-3 col-sm-6">
+            <div class="card-panel h-100">
+                <div class="text-body-secondary small">جمع‌بندی @FaDigits.Digits(window.ToString()) ماه اخیر</div>
+                <div class="small mt-2 lh-lg">
+                    <span class="badge text-bg-success">@FaDigits.Digits(overview.BetterCount.ToString()) ماه بهتر</span>
+                    <span class="badge text-bg-secondary">@FaDigits.Digits(overview.UnchangedCount.ToString()) بدون تغییر</span>
+                    <span class="badge text-bg-danger">@FaDigits.Digits(overview.WorseCount.ToString()) بدتر</span>
+                </div>
+                <div class="text-body-secondary small mt-2">از میان @FaDigits.Digits(overview.Points.Count.ToString()) ماهِ انتخاب‌شده</div>
+            </div>
+        </div>
+
+        <div class="col-lg-3 col-sm-6">
+            <div class="card-panel h-100">
+                <div class="text-body-secondary small">وضعیت پیوسته</div>
+                @if (overview.StreakStatus is ShamekhStatus streak)
+                {
+                    <div class="fs-3 fw-bold mt-1">@FaDigits.Digits(overview.StreakCount.ToString()) ماه</div>
+                    <div class="small mt-1">
+                        پیاپی @(streak == ShamekhStatus.Better ? "بالای ۵۰ (بهتر)" : "زیر ۵۰ (بدتر)")
+                    </div>
+                    <div class="text-body-secondary small">تا @overview.Latest.PeriodLabel</div>
+                }
+                else
+                {
+                    <div class="fs-3 fw-bold mt-1 text-body-secondary">—</div>
+                    <div class="small mt-1">شامخ ماه آخر دقیقاً ۵۰ است؛ مرزی و بدون جهت.</div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="card-panel mb-3">
+        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
+            <h6 class="form-section-title mb-0"><i class="bi bi-graph-up"></i>روند شامخ کل (تعدیل‌شدهٔ فصلی)</h6>
+            <div class="btn-group btn-group-sm" role="group" aria-label="بازهٔ نمایش">
+                @foreach (var w in Windows)
+                {
+                    <button type="button" class="btn @(window == w ? "btn-primary" : "btn-outline-secondary")"
+                            @onclick="() => SetWindowAsync(w)">
+                        @FaDigits.Digits(w.ToString()) ماه
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div dir="ltr">
+            <svg viewBox="0 0 @ChartW @ChartH" class="w-100" style="height:auto;max-height:300px" role="img"
+                 aria-label="نمودار روند شامخ">
+                @((MarkupString)chart.Svg)
+            </svg>
+        </div>
+        <div class="text-body-secondary small mt-1">
+            خط‌چین خاکستری مرز ۵۰ است؛ هر نقطه یک ماه و رنگش وضعیت همان ماه است.
+        </div>
+    </div>
+
+    <div class="card-panel">
+        <h6 class="form-section-title"><i class="bi bi-table"></i>رکوردهای ماهانه</h6>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>ماه</th>
+                        <th>دوره</th>
+                        <th class="text-end">شامخ کل (تعدیل‌شده)</th>
+                        <th class="text-end">بدون تعدیل</th>
+                        <th class="text-end">تغییر</th>
+                        <th>وضعیت</th>
+                        <th class="text-end">صنعت (تعدیل‌شده)</th>
+                        <th class="text-center">منبع</th>
+                        <th class="text-end">عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in overview.Rows)
+                    {
+                        <tr>
+                            <td>@row.PeriodLabel</td>
+                            <td class="text-body-secondary">@(row.PeriodNo is int rowNo ? FaDigits.Digits(rowNo.ToString()) : "—")</td>
+                            <td class="text-end fw-semibold" dir="ltr">@ShamekhFormat.Number(row.HeadlineAdjusted)</td>
+                            <td class="text-end text-body-secondary" dir="ltr">
+                                @(row.HeadlineUnadjusted is decimal u ? ShamekhFormat.Number(u) : "—")
+                            </td>
+                            <td class="text-end">
+                                @if (row.Delta is decimal rowDelta)
+                                {
+                                    <span dir="ltr" class="fw-semibold @(rowDelta > 0 ? "text-success" : rowDelta < 0 ? "text-danger" : "text-body-secondary")">
+                                        @ShamekhFormat.Delta(rowDelta)
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="text-body-secondary" title="ماه قبل ثبت نشده است">—</span>
+                                }
+                            </td>
+                            <td>
+                                <span class="badge @ShamekhStatusInfo.BadgeClass(row.Status)">@ShamekhStatusInfo.Title(row.Status)</span>
+                            </td>
+                            <td class="text-end text-body-secondary" dir="ltr">
+                                @(row.IndustryAdjusted is decimal ia ? ShamekhFormat.Number(ia) : "—")
+                            </td>
+                            <td class="text-center">
+                                @if (!string.IsNullOrEmpty(row.SourceUrl))
+                                {
+                                    <a href="@row.SourceUrl" target="_blank" rel="noopener" title="گزارش منبع">
+                                        <i class="bi bi-box-arrow-up-left"></i>
+                                    </a>
+                                }
+                                else
+                                {
+                                    <span class="text-body-secondary">—</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <AuthorizeView Policy="financials.manage">
+                                    <div class="d-inline-flex gap-1">
+                                        <a href="/shamekh/@row.Id/edit" class="btn btn-sm btn-outline-secondary" title="ویرایش">
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+                                        <button class="btn btn-sm btn-outline-danger" title="حذف" @onclick="() => DeleteAsync(row.Id)">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </AuthorizeView>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly int[] Windows = [12, 24, 36];
+    private const double ChartW = 760;
+    private const double ChartH = 260;
+    private const double PadL = 44;
+    private const double PadR = 14;
+    private const double PadT = 16;
+    private const double PadB = 36;
+
+    private ShamekhOverview? overview;
+    private ChartModel chart = new();
+    private int window = 12;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        overview = await ShamekhService.GetOverviewAsync(window);
+        chart = BuildChart(overview.Points);
+    }
+
+    private async Task SetWindowAsync(int w)
+    {
+        if (window == w)
+            return;
+
+        window = w;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "رکورد شامخ این ماه حذف شود؟"))
+            return;
+
+        try
+        {
+            await ShamekhService.DeleteAsync(id);
+            ToastService.ShowSuccess("رکورد شامخ حذف شد.");
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError(ex.Message);
+        }
+    }
+
+    private static string Fmt(double value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string H(string? text) => System.Net.WebUtility.HtmlEncode(text ?? "");
+
+    private static string DotColor(ShamekhStatus status) => status switch
+    {
+        ShamekhStatus.Better => "#198754",
+        ShamekhStatus.Worse => "#dc3545",
+        _ => "#6c757d"
+    };
+
+    private static ChartModel BuildChart(IReadOnlyList<ShamekhTrendPoint> points)
+    {
+        if (points.Count == 0)
+            return new ChartModel();
+
+        var values = points.Select(p => (double)p.Value).ToList();
+        var low = Math.Max(0, Math.Floor((Math.Min(values.Min(), 50) - 3) / 5) * 5);
+        var high = Math.Min(100, Math.Ceiling((Math.Max(values.Max(), 50) + 3) / 5) * 5);
+        if (high - low < 10)
+        {
+            high = Math.Min(100, low + 10);
+            low = Math.Max(0, high - 10);
+        }
+
+        double X(int i) => points.Count == 1
+            ? ChartW / 2
+            : PadL + i * (ChartW - PadL - PadR) / (points.Count - 1);
+
+        double Y(double v) => PadT + (high - v) * (ChartH - PadT - PadB) / (high - low);
+
+        var sb = new StringBuilder();
+
+        for (var v = low; v <= high + 0.001; v += 5)
+        {
+            var zeroLine = Math.Abs(v - 50) < 0.001;
+            sb.Append($"<line x1=\"{Fmt(PadL)}\" y1=\"{Fmt(Y(v))}\" x2=\"{Fmt(ChartW - PadR)}\" y2=\"{Fmt(Y(v))}\"")
+              .Append($" stroke=\"{(zeroLine ? "#adb5bd" : "#e9ecef")}\" stroke-width=\"1\"")
+              .Append(zeroLine ? " stroke-dasharray=\"5 4\"" : "")
+              .Append("/>")
+              .Append($"<text x=\"{Fmt(PadL - 8)}\" y=\"{Fmt(Y(v) + 4)}\" text-anchor=\"end\" font-size=\"11\" fill=\"#6c757d\">")
+              .Append(ShamekhFormat.Number((decimal)v))
+              .Append("</text>");
+        }
+
+        var coords = points
+            .Select((p, i) => (X: X(i), Y: Y((double)p.Value), Point: p))
+            .ToList();
+
+        sb.Append("<polyline points=\"")
+          .Append(string.Join(" ", coords.Select(c => $"{Fmt(c.X)},{Fmt(c.Y)}")))
+          .Append("\" fill=\"none\" stroke=\"#0d6efd\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>");
+
+        foreach (var c in coords)
+        {
+            var tooltip = $"{c.Point.Label}: {ShamekhFormat.Number(c.Point.Value)} — {ShamekhStatusInfo.Title(c.Point.Status)}";
+            sb.Append($"<circle cx=\"{Fmt(c.X)}\" cy=\"{Fmt(c.Y)}\" r=\"4\" fill=\"{DotColor(c.Point.Status)}\" stroke=\"#fff\" stroke-width=\"1.5\">")
+              .Append("<title>").Append(H(tooltip)).Append("</title></circle>");
+        }
+
+        var step = Math.Max(1, (int)Math.Ceiling(points.Count / 8.0));
+        var labelIndexes = new List<int>();
+        for (var i = 0; i < points.Count; i += step)
+            labelIndexes.Add(i);
+        if ((points.Count - 1) % step != 0)
+            labelIndexes.Add(points.Count - 1);
+
+        foreach (var i in labelIndexes)
+        {
+            sb.Append($"<text x=\"{Fmt(X(i))}\" y=\"{Fmt(ChartH - 12)}\" text-anchor=\"middle\" font-size=\"11\" fill=\"#6c757d\">")
+              .Append(H(points[i].Label))
+              .Append("</text>");
+        }
+
+        return new ChartModel { Svg = sb.ToString() };
+    }
+
+    private sealed class ChartModel
+    {
+        public string Svg { get; init; } = "";
+    }
+}

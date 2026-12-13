@@ -17,6 +17,7 @@
     <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />
     <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="PdfPig" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(UseSahamtahlilPackages)' != 'true'">

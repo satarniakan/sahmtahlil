@@ -75,5 +75,17 @@ public sealed class FinancialsModule : ISahamtahlilModule
                 .HasForeignKey(x => x.PeriodReportId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        builder.Entity<ShamekhReport>(e =>
+        {
+            e.ToTable("ShamekhReports");
+            e.Property(x => x.HeadlineAdjusted).HasPrecision(5, 2);
+            e.Property(x => x.HeadlineUnadjusted).HasPrecision(5, 2);
+            e.Property(x => x.IndustryAdjusted).HasPrecision(5, 2);
+            e.Property(x => x.IndustryUnadjusted).HasPrecision(5, 2);
+            e.Property(x => x.SourceUrl).HasMaxLength(500);
+            e.Property(x => x.Note).HasMaxLength(1000);
+            e.HasIndex(x => new { x.PeriodYear, x.PeriodMonth }).IsUnique();
+        });
     }
 }

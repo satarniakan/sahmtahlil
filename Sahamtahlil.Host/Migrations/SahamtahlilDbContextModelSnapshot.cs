@@ -17,7 +17,7 @@ namespace Sahamtahlil.Host.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -50,7 +50,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("OccurredAt");
 
-                    b.ToTable("AuditLogs");
+                    b.ToTable("AuditLogs", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
@@ -229,7 +229,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("UserId", "OccurredAtUtc");
 
-                    b.ToTable("LoginHistories");
+                    b.ToTable("LoginHistories", (string)null);
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.Notification", b =>
@@ -270,7 +270,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("UserId", "IsRead");
 
-                    b.ToTable("Notifications");
+                    b.ToTable("Notifications", (string)null);
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.NumberSequence", b =>
@@ -293,7 +293,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasKey("Name");
 
-                    b.ToTable("NumberSequences");
+                    b.ToTable("NumberSequences", (string)null);
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.OtpCode", b =>
@@ -327,7 +327,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("PhoneNumber");
 
-                    b.ToTable("OtpCodes");
+                    b.ToTable("OtpCodes", (string)null);
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.OtpThrottle", b =>
@@ -350,7 +350,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasKey("PhoneNumber");
 
-                    b.ToTable("OtpThrottles");
+                    b.ToTable("OtpThrottles", (string)null);
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.OutboxMessage", b =>
@@ -403,7 +403,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("Status", "Attempts");
 
-                    b.ToTable("OutboxMessages");
+                    b.ToTable("OutboxMessages", (string)null);
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.Payment", b =>
@@ -464,7 +464,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("UserId", "Status");
 
-                    b.ToTable("Payments");
+                    b.ToTable("Payments", (string)null);
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.PushSubscription", b =>
@@ -505,7 +505,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("PushSubscriptions");
+                    b.ToTable("PushSubscriptions", (string)null);
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.Setting", b =>
@@ -522,7 +522,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasKey("Key");
 
-                    b.ToTable("Settings");
+                    b.ToTable("Settings", (string)null);
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Entities.UserApiToken", b =>
@@ -569,7 +569,7 @@ namespace Sahamtahlil.Host.Migrations
 
                     b.HasIndex("UserId", "IsRevoked");
 
-                    b.ToTable("ApiTokens");
+                    b.ToTable("ApiTokens", (string)null);
                 });
 
             modelBuilder.Entity("Sahamtahlil.Domain.Identity.ApplicationUser", b =>
@@ -942,6 +942,77 @@ namespace Sahamtahlil.Host.Migrations
                     b.HasIndex("CompanyId", "PeriodType", "PeriodYear", "PeriodMonth");
 
                     b.ToTable("PeriodReports", (string)null);
+                });
+
+            modelBuilder.Entity("Sahamtahlil.Host.Financials.Entities.ShamekhReport", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<decimal>("HeadlineAdjusted")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal?>("HeadlineUnadjusted")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal?>("IndustryAdjusted")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal?>("IndustryUnadjusted")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("PeriodMonth")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PeriodNo")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PeriodYear")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SourceUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsDeleted");
+
+                    b.HasIndex("PeriodYear", "PeriodMonth")
+                        .IsUnique();
+
+                    b.ToTable("ShamekhReports", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>

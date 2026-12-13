@@ -1,0 +1,287 @@
+@* Sahamtahlil.Host/Components/Pages/Financials/ShamekhEditor.razor *@
+@page "/shamekh/new"
+@page "/shamekh/{Id:int}/edit"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "financials.manage")]
+@using Sahamtahlil.Host.Financials.Entities
+@using Sahamtahlil.Host.Financials.Import.Iccima
+@using Sahamtahlil.Host.Financials.Services
+@inject ShamekhService ShamekhService
+@inject NavigationManager NavigationManager
+@inject Sahamtahlil.Host.Services.ToastService ToastService
+<PageTitle>@(IsEdit ? "ویرایش شامخ" : "ثبت شامخ")</PageTitle>
+
+<div class="d-flex justify-content-between align-items-start mb-3">
+    <div>
+        <h3 class="mb-1">@(IsEdit ? "ویرایش رکورد شامخ" : "ثبت رکورد شامخ")</h3>
+        <div class="text-body-secondary small">شاخص مدیران خرید؛ مبنای تفسیر، مرز ۵۰ است.</div>
+    </div>
+    <a href="/shamekh" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-right me-1"></i>بازگشت به شامخ
+    </a>
+</div>
+
+@if (notFound)
+{
+    <div class="alert alert-warning">رکورد شامخ موردنظر پیدا نشد.</div>
+}
+else if (form is null)
+{
+    <LoadingSkeleton />
+}
+else
+{
+    <div class="card-panel mb-3">
+        <h6 class="form-section-title"><i class="bi bi-cloud-download"></i>خواندن خودکار از سایت اتاق ایران</h6>
+        <div class="row g-2 align-items-end">
+            <div class="col-md-8">
+                <AppTextField @bind-Value="importUrl" Label="نشانی گزارش (اختیاری)"
+                              Placeholder="خالی بگذارید تا آخرین گزارش منتشرشده خوانده شود"
+                              Hint="آدرس صفحهٔ گزارش یا فایل PDF در iccima.ir" MaxLength="500" />
+            </div>
+            <div class="col-md-4">
+                <button type="button" class="btn btn-outline-primary w-100" disabled="@isReading" @onclick="ImportAsync">
+                    @if (isReading)
+                    {
+                        <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                        <span>در حال خواندن…</span>
+                    }
+                    else
+                    {
+                        <i class="bi bi-download me-1"></i>
+                        <span>خواندن گزارش</span>
+                    }
+                </button>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(importTitle))
+        {
+            <div class="alert alert-info small mt-3 mb-0">
+                <i class="bi bi-check2-circle me-1"></i>گزارش خوانده شد: @importTitle
+            </div>
+        }
+
+        @if (importExistingId is int existingId)
+        {
+            <div class="alert alert-warning small mt-2 mb-0">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+                برای @(importExistingLabel ?? "این ماه") قبلاً رکورد ثبت شده است.
+                @if (form.Id == 0)
+                {
+                    <a href="/shamekh/@existingId/edit" class="alert-link">رفتن به رکورد موجود</a>
+                }
+            </div>
+        }
+
+        @if (importWarnings.Any())
+        {
+            <div class="alert alert-warning small mt-2 mb-0">
+                <ul class="mb-0 ps-3">
+                    @foreach (var warning in importWarnings)
+                    {
+                        <li>@warning</li>
+                    }
+                </ul>
+            </div>
+        }
+    </div>
+
+    <EditForm Model="form" OnValidSubmit="SaveAsync" FormName="ShamekhForm">
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger">@errorMessage</div>
+        }
+        <div class="card-panel mb-3">
+            <h6 class="form-section-title"><i class="bi bi-calendar3"></i>مشخصات دوره</h6>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <AppNumberField TValue="int" @bind-Value="form.PeriodYear" Label="سال (جلالی)" Required="true" NoGrouping="true" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">ماه</label>
+                    <select class="form-select" @bind="form.PeriodMonth">
+                        @for (var m = 1; m <= 12; m++)
+                        {
+                            <option value="@m">@ShamekhMonths.Name(m)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <AppNumberField TValue="int?" @bind-Value="form.PeriodNo" Label="شمارهٔ دوره (اختیاری)" />
+                </div>
+            </div>
+        </div>
+
+        <div class="card-panel mb-3">
+            <h6 class="form-section-title"><i class="bi bi-bar-chart"></i>اعداد شاخص</h6>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <AppNumberField TValue="decimal?" @bind-Value="form.HeadlineAdjusted"
+                                    Label="شامخ کل — تعدیل‌شدهٔ فصلی" Required="true"
+                                    Hint="عدد اصلی گزارش؛ بین ۰ تا ۱۰۰" />
+                    @if (form.HeadlineAdjusted is decimal headline)
+                    {
+                        <div class="mb-3 d-flex align-items-center gap-2">
+                            <span class="badge @ShamekhStatusInfo.BadgeClass(ShamekhStatusInfo.Classify(headline))">
+                                @ShamekhStatusInfo.Title(ShamekhStatusInfo.Classify(headline))
+                            </span>
+                            <span class="small text-body-secondary">@Explain(headline)</span>
+                        </div>
+                    }
+                </div>
+                <div class="col-md-6">
+                    <AppNumberField TValue="decimal?" @bind-Value="form.HeadlineUnadjusted"
+                                    Label="شامخ کل — تعدیل‌نشده (اختیاری)" Hint="بین ۰ تا ۱۰۰" />
+                </div>
+                <div class="col-md-6">
+                    <AppNumberField TValue="decimal?" @bind-Value="form.IndustryAdjusted"
+                                    Label="شامخ بخش صنعت — تعدیل‌شده (اختیاری)" Hint="بین ۰ تا ۱۰۰" />
+                </div>
+                <div class="col-md-6">
+                    <AppNumberField TValue="decimal?" @bind-Value="form.IndustryUnadjusted"
+                                    Label="شامخ بخش صنعت — تعدیل‌نشده (اختیاری)" Hint="بین ۰ تا ۱۰۰" />
+                </div>
+            </div>
+        </div>
+
+        <div class="card-panel mb-3">
+            <h6 class="form-section-title"><i class="bi bi-link-45deg"></i>منبع و یادداشت</h6>
+            <AppTextField @bind-Value="form.SourceUrl" Label="نشانی منبع (اختیاری)" MaxLength="500"
+                          Placeholder="https://iccima.ir/…" />
+            <AppTextField @bind-Value="form.Note" Label="یادداشت (اختیاری)" MaxLength="1000" />
+        </div>
+
+        <div class="form-actions d-flex gap-2">
+            <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                <i class="bi bi-check-lg me-1"></i>ذخیره
+            </button>
+            <a href="/shamekh" class="btn btn-outline-secondary">انصراف</a>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private ShamekhFormModel? form;
+    private bool notFound;
+    private bool isSaving;
+    private bool isReading;
+
+    private string? importUrl;
+    private string? importTitle;
+    private string? errorMessage;
+    private int? importExistingId;
+    private string? importExistingLabel;
+    private List<string> importWarnings = [];
+
+    private bool IsEdit => Id is not null;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        notFound = false;
+        importTitle = null;
+        importExistingId = null;
+        importExistingLabel = null;
+        importWarnings = [];
+
+        form = await ShamekhService.GetFormAsync(Id);
+        notFound = form is null;
+    }
+
+    private static string Explain(decimal value) => value > 50
+        ? "بالای ۵۰؛ فعالیت نسبت به ماه قبل بهتر شده است."
+        : value < 50
+            ? "زیر ۵۰؛ فعالیت نسبت به ماه قبل بدتر شده است."
+            : "دقیقاً ۵۰؛ بدون تغییر نسبت به ماه قبل.";
+
+    private async Task ImportAsync()
+    {
+        if (form is null || isReading)
+            return;
+
+        isReading = true;
+        importTitle = null;
+        errorMessage = null;
+        importExistingId = null;
+        importExistingLabel = null;
+        importWarnings = [];
+
+        try
+        {
+            var result = await ShamekhService.ImportAsync(importUrl);
+
+            if (result.PeriodYear is int year)
+                form.PeriodYear = year;
+            if (result.PeriodMonth is int month)
+                form.PeriodMonth = month;
+            if (result.PeriodNo is int periodNo)
+                form.PeriodNo = periodNo;
+            if (result.HeadlineAdjusted is decimal headline)
+                form.HeadlineAdjusted = headline;
+            if (result.HeadlineUnadjusted is decimal headlineUnadjusted)
+                form.HeadlineUnadjusted = headlineUnadjusted;
+            if (result.IndustryAdjusted is decimal industry)
+                form.IndustryAdjusted = industry;
+            if (result.IndustryUnadjusted is decimal industryUnadjusted)
+                form.IndustryUnadjusted = industryUnadjusted;
+
+            if (!string.IsNullOrWhiteSpace(result.PostUrl))
+                form.SourceUrl = result.PostUrl;
+
+            importTitle = result.Title;
+            importWarnings = result.Warnings;
+
+            if (result.ExistingId is int existingId && existingId != form.Id)
+            {
+                importExistingId = existingId;
+                importExistingLabel = result.PeriodYear is int y && result.PeriodMonth is int m
+                    ? ShamekhMonths.PeriodLabel(y, m)
+                    : null;
+            }
+
+            ToastService.ShowSuccess("گزارش خوانده شد؛ اعداد را بررسی و ذخیره کنید.");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+            ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            isReading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (form is null)
+            return;
+
+        if (form.HeadlineAdjusted is null)
+        {
+            errorMessage = "شامخ کل (تعدیل‌شدهٔ فصلی) الزامی است.";
+            ToastService.ShowError(errorMessage);
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+        try
+        {
+            await ShamekhService.SaveAsync(form);
+            ToastService.ShowSuccess("رکورد شامخ ذخیره شد.");
+            NavigationManager.NavigateTo("/shamekh");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+            ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

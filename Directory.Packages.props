@@ -26,6 +26,9 @@
     <PackageVersion Include="ClosedXML" Version="0.104.2" />
     <PackageVersion Include="QuestPDF" Version="2026.9.1" />
 
+    <!-- استخراج متن PDF گزارش‌های شامخ -->
+    <PackageVersion Include="PdfPig" Version="0.1.16" />
+
     <!-- Identity / EF Core — همه روی یک نسخه‌ی وصله -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Identity.Stores" Version="10.0.16" />
