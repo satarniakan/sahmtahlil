@@ -31,6 +31,8 @@ public sealed class ActivityFormModel
 public sealed class ActivityListRow
 {
     public int Id { get; init; }
+    public int PeriodYear { get; init; }
+    public int PeriodMonth { get; init; }
     public string PeriodLabel { get; init; } = "";
     public int ProductCount { get; init; }
     public decimal TotalSales { get; init; }
@@ -58,6 +60,8 @@ public sealed class ActivityService
             return new ActivityListRow
             {
                 Id = a.Id,
+                PeriodYear = a.PeriodYear,
+                PeriodMonth = a.PeriodMonth,
                 PeriodLabel = FaDigits.PeriodLabel(PeriodType.Monthly, a.PeriodYear, a.PeriodMonth),
                 ProductCount = own.Count,
                 TotalSales = own.Sum(l => l.SalesAmount ?? 0),

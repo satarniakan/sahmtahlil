@@ -89,6 +89,8 @@ else if (rows.Count == 0)
 }
 else
 {
+    var overall = rows.Sum(r => r.TotalExports - r.TotalImports + r.NetCapitalInflow);
+
     <div class="row g-3 mb-3">
         @foreach (var chart in charts)
         {
@@ -113,6 +115,21 @@ else
                 </div>
             </div>
         }
+    </div>
+
+    <div class="card-panel mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-3">
+            <div>
+                <div class="text-body-secondary small mb-1">
+                    <i class="bi bi-calculator me-1"></i>صادرات کالا و خدمات منهای واردات کالا و خدمات، به‌علاوهٔ خالص ورود سرمایه — مجموع سال‌های @FaDigits.Digits(rows.Min(r => r.Year).ToString()) تا @FaDigits.Digits(rows.Max(r => r.Year).ToString())
+                </div>
+                <div class="fs-3 fw-bold mb-0">
+                    <span dir="ltr" class="@(overall < 0 ? "text-danger" : "")">@BopFormat.Number(overall)</span>
+                </div>
+            </div>
+            <div class="vr"></div>
+            <div class="text-body-secondary small" style="max-width: 22rem;">از این مقدار بدهی دولت به بانک مرکزی کسر می‌شود</div>
+        </div>
     </div>
 
     <div class="card-panel">

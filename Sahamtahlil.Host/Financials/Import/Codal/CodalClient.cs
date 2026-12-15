@@ -556,7 +556,7 @@ public sealed class CodalClient
             using (response)
             {
                 if ((int)response.StatusCode == 429)
-                    throw new CodalException("کدال موقتاً درخواست‌ها را محدود کرده است؛ حدود یک دقیقه صبر کنید و دوباره جستجو کنید.", 429);
+                    throw new CodalException("کدال موقتاً درخواست‌های این اتصال را محدود کرده است (کد ۴۲۹). چند دقیقه صبر کنید و دوباره تلاش کنید.", 429);
 
                 if ((int)response.StatusCode >= 500 && attempt < 2)
                 {
