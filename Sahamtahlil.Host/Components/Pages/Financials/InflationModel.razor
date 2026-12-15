@@ -1,0 +1,312 @@
+@* Sahamtahlil.Host/Components/Pages/Financials/InflationModel.razor *@
+@page "/inflation-model"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "financials.view")]
+@using Sahamtahlil.Host.Financials.Services
+@using Sahamtahlil.Host.Services
+@inject InflationModelService ModelService
+@inject ToastService ToastService
+@inject IJSRuntime JS
+<PageTitle>مدل تورم و نرخ ارز</PageTitle>
+
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="mb-1">مدل تورم و نرخ ارز</h3>
+        <div class="text-body-secondary small">معادلهٔ مقداری پول: رشد نقدینگی منهای رشد اقتصادی = تورم؛ خالص تورم پس از کسر تورم دلار، مسیر نرخ ارز را می‌سازد</div>
+    </div>
+    <AuthorizeView Policy="financials.manage">
+        <button type="button" class="btn btn-primary btn-sm" @onclick="NewAsync">
+            <i class="bi bi-plus-lg me-1"></i>افزودن سال جدید
+        </button>
+    </AuthorizeView>
+</div>
+
+@if (showForm && form is not null)
+{
+    <div class="card-panel mb-3" style="max-width: 720px;">
+        <h6 class="form-section-title">
+            <i class="bi bi-calendar-plus"></i>@(form.Id == 0 ? "افزودن سال جدید" : $"ویرایش سال {FaDigits.Digits(form.Year.ToString())}")
+        </h6>
+        <div class="row g-2">
+            <div class="col-sm-4">
+                <AppNumberField TValue="int" @bind-Value="form.Year" Label="سال (جلالی)" Required="true" NoGrouping="true" PersianDigits="true" />
+            </div>
+        </div>
+        <div class="text-body-secondary small mb-2">نقدینگی (هزار میلیارد ریال)</div>
+        <AppCheckbox @bind-Value="form.MidYearEstimate" Label="برآورد میان‌سال — نقدینگی تا یک ماه مشخص داده شود" />
+        @if (form.MidYearEstimate)
+        {
+            <div class="row g-2">
+                <div class="col-sm-4">
+                    <AppNumberField TValue="decimal?" @bind-Value="form.MidYearLiquidity" Label="نقدینگی تا ماه موردنظر" Required="true" />
+                </div>
+                <div class="col-sm-4">
+                    <AppNumberField TValue="int?" @bind-Value="form.MidYearMonth" Label="شمارهٔ ماه (۱ تا ۱۱)" Required="true" NoGrouping="true" PersianDigits="true"
+                                    Hint="پایان سال خودکار برآورد می‌شود: مقدار + (مقدار − سال قبل) ÷ ماه × ماه‌های باقی‌مانده." />
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="row g-2">
+                <div class="col-sm-4">
+                    <AppNumberField TValue="decimal?" @bind-Value="form.Liquidity" Label="نقدینگی پایان سال" Required="true" />
+                </div>
+            </div>
+        }
+        <div class="text-body-secondary small mb-2">تولید ناخالص واقعی — یکی از دو مورد الزامی است</div>
+        <div class="row g-2">
+            <div class="col-sm-4">
+                <AppNumberField TValue="decimal?" @bind-Value="form.RealGdp" Label="سطح تولید (میلیارد ریال)"
+                                Hint="اگر سطح دو سال به‌خاطر تغییر سال پایه قابل‌مقایسه نیست، خالی بگذارید." />
+            </div>
+            <div class="col-sm-4">
+                <AppNumberField TValue="decimal?" @bind-Value="form.GdpGrowthPercent" Label="نرخ رشد واقعی (درصد)" NoGrouping="true"
+                                Hint="مثلاً ۳٫۲ برای ۳٫۲٪. اگر داده باشد، جایگزین رشد محاسبه‌شده از سطح می‌شود." />
+            </div>
+        </div>
+        <div class="text-body-secondary small mb-2">مقایسه (اختیاری)</div>
+        <div class="row g-2">
+            <div class="col-sm-4">
+                <AppNumberField TValue="decimal?" @bind-Value="form.MarketFx" Label="نرخ ارز بازار (ریال به ازای هر دلار)" />
+            </div>
+        </div>
+        <AppCheckbox @bind-Value="form.IsEstimate" Label="دادهٔ برآوردی است (نه قطعی)" />
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-primary" disabled="@isSaving" @onclick="SaveAsync">
+                <i class="bi bi-check-lg me-1"></i>ذخیره
+            </button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm">انصراف</button>
+        </div>
+    </div>
+}
+
+@if (model is null)
+{
+    <div class="card-panel"><LoadingSkeleton /></div>
+}
+else if (model.Rows.Count == 0)
+{
+    <div class="card-panel text-center text-body-secondary py-5">
+        <i class="bi bi-currency-exchange fs-3 d-block mb-2"></i>
+        هنوز داده‌ای برای مدل ثبت نشده است.
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-lg-2">
+            <div class="card-panel h-100 py-2 px-3">
+                <div class="text-body-secondary small">متوسط رشد نقدینگی</div>
+                <div class="fs-5 fw-bold mb-0"><span dir="ltr">@InflationFormat.Percent(model.MoneyGrowthAvg)</span></div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-2">
+            <div class="card-panel h-100 py-2 px-3">
+                <div class="text-body-secondary small">متوسط رشد اقتصادی</div>
+                <div class="fs-5 fw-bold mb-0"><span dir="ltr">@InflationFormat.Percent(model.GdpGrowthAvg)</span></div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-2">
+            <div class="card-panel h-100 py-2 px-3">
+                <div class="text-body-secondary small">تورم (رشد نقدینگی − رشد اقتصادی)</div>
+                <div class="fs-5 fw-bold mb-0"><span dir="ltr">@InflationFormat.Percent(model.PriceGrowth)</span></div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-2">
+            <div class="card-panel h-100 py-2 px-3">
+                <div class="text-body-secondary small">تورم دلار</div>
+                <div class="fs-5 fw-bold mb-0"><span dir="ltr">@InflationFormat.Percent(model.DollarInflation)</span></div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-2">
+            <div class="card-panel h-100 py-2 px-3">
+                <div class="text-body-secondary small">خالص تورم</div>
+                <div class="fs-5 fw-bold mb-0"><span dir="ltr">@InflationFormat.Percent(model.NetInflation)</span></div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-2">
+            <div class="card-panel h-100 py-2 px-3">
+                <div class="text-body-secondary small">نرخ ارز مدل @FaDigits.Digits(model.LatestYear.ToString())</div>
+                <div class="fs-5 fw-bold mb-0">
+                    <span dir="ltr">@InflationFormat.Number(model.ModelFx, "#,0")</span>
+                    <span class="small fw-normal text-body-secondary">ریال</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card-panel mb-3">
+        <h6 class="form-section-title"><i class="bi bi-diagram-3"></i>زنجیرهٔ محاسبه</h6>
+        <div class="d-flex flex-wrap align-items-center gap-2 small">
+            <span class="text-body-secondary">(۱ + خالص تورم) به توان</span>
+            <span class="fw-semibold"><span dir="ltr">@FaDigits.Digits(model.YearsSpan.ToString())</span> سال</span>
+            <span dir="ltr" class="fw-semibold">= @InflationFormat.Number(model.Multiplier, "#,0.##")</span>
+            <i class="bi bi-arrow-left text-body-secondary"></i>
+            <span class="text-body-secondary">ضرب‌در نرخ ارز پایهٔ @FaDigits.Digits(InflationModelParams.BaseYear.ToString()) (<span dir="ltr">@InflationFormat.Number(InflationModelParams.BaseFxRate, "#,0")</span> ریال)</span>
+            <span dir="ltr" class="fw-semibold">= @InflationFormat.Number(model.ModelFx, "#,0")</span>
+            <span class="fw-semibold">ریال</span>
+        </div>
+        <div class="text-body-secondary small mt-2">
+            میانگین رشدها از سال @FaDigits.Digits((InflationModelParams.BaseYear + 1).ToString()) به بعد حساب می‌شوند؛
+            نرخ ارز مدل هر سال برابر است با ۱۴۹ ضرب‌در <span dir="ltr">(۱ + خالص تورم)</span> به توان فاصلهٔ آن سال تا @FaDigits.Digits(InflationModelParams.BaseYear.ToString())؛
+            در جدول پایین با نرخ ارز بازار مقایسه می‌شود.
+        </div>
+    </div>
+
+    <div class="card-panel">
+        <h6 class="form-section-title"><i class="bi bi-table"></i>داده‌های سالانه</h6>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>سال</th>
+                        <th class="text-end">نقدینگی</th>
+                        <th class="text-end">رشد نقدینگی</th>
+                        <th class="text-end">تولید واقعی</th>
+                        <th class="text-end">رشد اقتصادی</th>
+                        <th class="text-end">نرخ ارز بازار</th>
+                        <th class="text-end">نرخ ارز مدل</th>
+                        <th>وضعیت</th>
+                        <th class="text-end">عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in model.Rows)
+                    {
+                        <tr>
+                            <td>@FaDigits.Digits(row.Year.ToString())</td>
+                            <td class="text-end" dir="ltr">@InflationFormat.Number(row.Liquidity, "#,0.####")</td>
+                            <td class="text-end" dir="ltr">@InflationFormat.Percent(row.LiquidityGrowth)</td>
+                            <td class="text-end text-body-secondary" dir="ltr">@InflationFormat.Number(row.RealGdp, "#,0.##")</td>
+                            <td class="text-end" dir="ltr">@InflationFormat.Percent(row.GdpGrowth)</td>
+                            <td class="text-end text-body-secondary" dir="ltr">@InflationFormat.Number(row.MarketFx, "#,0")</td>
+                            <td class="text-end fw-semibold" dir="ltr">@InflationFormat.Number(row.ModelFx, "#,0.##")</td>
+                            <td>
+                                @if (row.IsEstimate)
+                                {
+                                    <span class="badge text-bg-secondary">برآوردی</span>
+                                }
+                                else
+                                {
+                                    <span class="text-body-secondary small">قطعی</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <AuthorizeView Policy="financials.manage">
+                                    <div class="d-inline-flex gap-1">
+                                        <button class="btn btn-sm btn-outline-secondary" title="ویرایش" @onclick="() => EditAsync(row.Row.Id)">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger" title="حذف" @onclick="() => DeleteAsync(row.Row.Id)">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </AuthorizeView>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="text-body-secondary small mt-1">
+            نقدینگی به هزار میلیارد ریال و تولید ناخالص واقعی به میلیارد ریال (قیمت ثابت) است.
+            رشد هر سال از سطح سال قبل حساب می‌شود، مگر اینکه نرخ رشد مستقیم ثبت شده باشد (مثل سال‌هایی که سال پایهٔ تولید عوض شده است).
+        </div>
+    </div>
+
+    <div class="card-panel mt-3">
+        <h6 class="form-section-title"><i class="bi bi-globe-americas"></i>پارامترهای ثابت تورم دلار</h6>
+        <div class="text-body-secondary small">
+            تورم آمریکا <span dir="ltr">@InflationFormat.Percent(InflationModelParams.UsInflation)</span> ·
+            سهم اقتصاد آمریکا از جهان <span dir="ltr">@InflationFormat.Percent(InflationModelParams.UsWorldShare)</span> ·
+            تورم جهان <span dir="ltr">@InflationFormat.Percent(InflationModelParams.WorldInflation)</span> ·
+            نسبت تجارت به تولید جهان <span dir="ltr">@InflationFormat.Percent(InflationModelParams.WorldTradeToGdp)</span> ·
+            سهم دلار <span dir="ltr">@InflationFormat.Percent(InflationModelParams.DollarShare)</span>
+        </div>
+        <div class="text-body-secondary small mt-1">
+            تورم دلار = تورم آمریکا + (تورم جهان × نسبت تجارت به تولید × سهم دلار × (۱ − سهم اقتصاد آمریکا)) =
+            <span dir="ltr">@InflationFormat.Percent(model.DollarInflation)</span>
+        </div>
+    </div>
+}
+
+@code {
+    private InflationModelResult? model;
+    private InflationYearFormModel? form;
+    private bool showForm;
+    private bool isSaving;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        model = await ModelService.GetModelAsync();
+    }
+
+    private async Task NewAsync()
+    {
+        form = await ModelService.GetFormAsync(null);
+        showForm = form is not null;
+    }
+
+    private async Task EditAsync(int id)
+    {
+        try
+        {
+            form = await ModelService.GetFormAsync(id);
+            showForm = form is not null;
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError(ex.Message);
+        }
+    }
+
+    private void CancelForm()
+    {
+        showForm = false;
+        form = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (form is null)
+            return;
+
+        isSaving = true;
+        try
+        {
+            await ModelService.SaveAsync(form);
+            ToastService.ShowSuccess("داده‌های سال ذخیره شد.");
+            CancelForm();
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "رکورد این سال حذف شود؟"))
+            return;
+
+        try
+        {
+            await ModelService.DeleteAsync(id);
+            ToastService.ShowSuccess("رکورد سال حذف شد.");
+            CancelForm();
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError(ex.Message);
+        }
+    }
+}

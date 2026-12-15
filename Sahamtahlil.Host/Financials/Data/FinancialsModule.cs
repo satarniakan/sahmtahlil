@@ -41,7 +41,8 @@ public sealed class FinancialsModule : ISahamtahlilModule
             e.ToTable("PeriodActivities");
             e.Property(x => x.SourceUrl).HasMaxLength(500);
             e.Property(x => x.Note).HasMaxLength(1000);
-            e.HasIndex(x => new { x.CompanyId, x.PeriodYear, x.PeriodMonth }).IsUnique();
+            // رکوردهای حذف‌شدهٔ نرم نباید ماه را اشغال کنند؛ وگرنه دوباره قابل ثبت نیست
+            e.HasIndex(x => new { x.CompanyId, x.PeriodYear, x.PeriodMonth }).IsUnique().HasFilter("[IsDeleted] = 0");
             e.HasOne(x => x.Company)
                 .WithMany(c => c.Activities)
                 .HasForeignKey(x => x.CompanyId)
@@ -87,6 +88,18 @@ public sealed class FinancialsModule : ISahamtahlilModule
             e.Property(x => x.OilGasExports).HasPrecision(18, 6);
             e.Property(x => x.NonOilExports).HasPrecision(18, 6);
             e.Property(x => x.NetCapitalInflow).HasPrecision(18, 6);
+            // رکوردهای حذف‌شدهٔ نرم نباید سال را اشغال کنند؛ وگرنه دوباره قابل ثبت نیست
+            e.HasIndex(x => x.Year).IsUnique().HasFilter("[IsDeleted] = 0");
+        });
+
+        builder.Entity<InflationYear>(e =>
+        {
+            e.ToTable("InflationYears");
+            // نقدینگی تا ۴ رقم اعشار (مطابق دادهٔ فایل مرجع) و رشد تا ۹ رقم نگه داشته می‌شود
+            e.Property(x => x.Liquidity).HasPrecision(18, 4);
+            e.Property(x => x.RealGdp).HasPrecision(18, 2);
+            e.Property(x => x.RealGdpGrowth).HasPrecision(18, 9);
+            e.Property(x => x.MarketFx).HasPrecision(18, 2);
             // رکوردهای حذف‌شدهٔ نرم نباید سال را اشغال کنند؛ وگرنه دوباره قابل ثبت نیست
             e.HasIndex(x => x.Year).IsUnique().HasFilter("[IsDeleted] = 0");
         });
