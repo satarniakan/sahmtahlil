@@ -69,7 +69,8 @@
                 </ErrorContent>
             </AppErrorBoundary>
         </article>
-        <ToastContainer />
+        @* چیدمان استاتیک است؛ ظاهر شدن پیام‌ها فقط با نسخهٔ تعاملی همین کامپوننت ممکن است *@
+        <ToastContainer @rendermode="InteractiveServer" />
     </main>
 </div>
 

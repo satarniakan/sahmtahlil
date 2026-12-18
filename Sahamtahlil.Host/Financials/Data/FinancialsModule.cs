@@ -107,6 +107,17 @@ public sealed class FinancialsModule : ISahamtahlilModule
             e.HasIndex(x => x.Year).IsUnique().HasFilter("[IsDeleted] = 0");
         });
 
+        builder.Entity<LiquidityMonth>(e =>
+        {
+            e.ToTable("LiquidityMonths");
+            e.Property(x => x.Money).HasPrecision(18, 4);
+            e.Property(x => x.QuasiMoney).HasPrecision(18, 4);
+            e.Property(x => x.Liquidity).HasPrecision(18, 4);
+            e.Property(x => x.MarketFx).HasPrecision(18, 2);
+            // رکوردهای حذف‌شدهٔ نرم نباید ماه را اشغال کنند
+            e.HasIndex(x => new { x.Year, x.Month }).IsUnique().HasFilter("[IsDeleted] = 0");
+        });
+
         builder.Entity<ShamekhReport>(e =>
         {
             e.ToTable("ShamekhReports");

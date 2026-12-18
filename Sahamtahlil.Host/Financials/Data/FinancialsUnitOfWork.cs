@@ -13,6 +13,7 @@ public interface IFinancialsUnitOfWork : ISahamtahlilUnitOfWork
     IShamekhRepository Shamekh { get; }
     IBopYearRepository BopYears { get; }
     IInflationYearRepository InflationYears { get; }
+    ILiquidityMonthRepository LiquidityMonths { get; }
 }
 
 public sealed class FinancialsUnitOfWork : SahamtahlilUnitOfWork, IFinancialsUnitOfWork
@@ -26,6 +27,7 @@ public sealed class FinancialsUnitOfWork : SahamtahlilUnitOfWork, IFinancialsUni
         Shamekh = services.GetRequiredService<IShamekhRepository>();
         BopYears = services.GetRequiredService<IBopYearRepository>();
         InflationYears = services.GetRequiredService<IInflationYearRepository>();
+        LiquidityMonths = services.GetRequiredService<ILiquidityMonthRepository>();
     }
 
     public ICompanyRepository Companies { get; }
@@ -34,4 +36,5 @@ public sealed class FinancialsUnitOfWork : SahamtahlilUnitOfWork, IFinancialsUni
     public IShamekhRepository Shamekh { get; }
     public IBopYearRepository BopYears { get; }
     public IInflationYearRepository InflationYears { get; }
+    public ILiquidityMonthRepository LiquidityMonths { get; }
 }
