@@ -27,6 +27,15 @@ public class InflationYear : AuditableEntity
     /// <summary>نرخ ارز بازار (ریال به ازای هر دلار) — فقط برای مقایسه با نرخ مدل؛ اختیاری.</summary>
     public decimal? MarketFx { get; set; }
 
+    /// <summary>پول (اسکناس، مسکوک و سپرده‌های دیداری) پایان سال (هزار میلیارد ریال)؛ اختیاری.</summary>
+    public decimal? Money { get; set; }
+
+    /// <summary>شبه‌پول (سپرده‌های مدت‌دار) پایان سال (هزار میلیارد ریال)؛ اختیاری.</summary>
+    public decimal? QuasiMoney { get; set; }
+
+    /// <summary>پایهٔ پولی پایان سال (هزار میلیارد ریال) — پولی که بانک مرکزی خلق می‌کند؛ اختیاری.</summary>
+    public decimal? BaseMoney { get; set; }
+
     /// <summary>دادهٔ برآوردی است (نه قطعی).</summary>
     public bool IsEstimate { get; set; }
 }

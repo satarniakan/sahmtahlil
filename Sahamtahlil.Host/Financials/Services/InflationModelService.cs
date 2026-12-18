@@ -29,6 +29,12 @@ public static class InflationModelParams
     /// <summary>سهم دلار از ابزارهای پرداخت بین‌المللی (کسر).</summary>
     public const decimal DollarShare = 0.68455m;
 
+    /// <summary>سال شروع دورهٔ تحریمی؛ نسبت رشد دلار به پول قبل و بعد از این سال جداگینه.</summary>
+    public const int SanctionYear = 1397;
+
+    /// <summary>رشدهای فرضی نقدینگی سال بعد در جدول سناریو (کسر).</summary>
+    public static readonly decimal[] ScenarioMoneyGrowths = [0.20m, 0.25m, 0.30m, 0.35m, 0.40m];
+
     /// <summary>
     /// تورم دلار = تورم آمریکا + (تورم جهان × نسبت تجارت به تولید × سهم دلار × (۱ − سهم اقتصاد آمریکا)).
     /// </summary>
@@ -41,14 +47,36 @@ public sealed record InflationYearView(
     InflationYear Row,
     decimal? LiquidityGrowth,
     decimal? GdpGrowth,
-    decimal? ModelFx)
+    decimal? ModelFx,
+    decimal? DollarGrowth,
+    decimal? DollarToLiquidityRatio,
+    decimal? BubblePercent,
+    decimal? Multiplier)
 {
     public int Year => Row.Year;
     public decimal Liquidity => Row.Liquidity;
     public decimal? RealGdp => Row.RealGdp;
     public decimal? MarketFx => Row.MarketFx;
+    public decimal? Money => Row.Money;
+    public decimal? QuasiMoney => Row.QuasiMoney;
+    public decimal? BaseMoney => Row.BaseMoney;
     public bool IsEstimate => Row.IsEstimate;
 }
+
+/// <summary>
+/// روش دوم کلاس: نسبت «متوسط رشد دلار» به «متوسط رشد نقدینگی» روی سال‌های یک دوره.
+/// نسبت از نسبتِ میانگین‌ها گرفته می‌شود نه میانگینِ نسبت‌ها، تا سال‌هایی با رشد نقدینگی نزدیک صفر
+/// عدد را نپراند.
+/// </summary>
+public sealed record DollarLiquidityRatioView(bool IsSanctionPeriod, int YearCount, decimal? DollarGrowthAvg, decimal? MoneyGrowthAvg)
+{
+    public decimal? Ratio => DollarGrowthAvg is not null && MoneyGrowthAvg is > 0
+        ? DollarGrowthAvg / MoneyGrowthAvg
+        : null;
+}
+
+/// <summary>یک سطر جدول سناریو: نرخ ارز پایان سال بعد برای یک رشد فرضی نقدینگی.</summary>
+public sealed record FxScenarioRow(decimal MoneyGrowth, decimal Inflation, decimal NetInflation, decimal PppFx, decimal? LiquidityRatioFx);
 
 /// <summary>خروجی زنجیرهٔ محاسبهٔ مدل برای همهٔ سال‌ها.</summary>
 public sealed class InflationModelResult
@@ -70,6 +98,27 @@ public sealed class InflationModelResult
     public decimal Multiplier { get; init; }
     /// <summary>نرخ ارز مدل برای آخرین سال: ۱۴۹ × ضریب.</summary>
     public decimal ModelFx { get; init; }
+
+    /// <summary>سال بعد از آخرین سال دارای داده.</summary>
+    public int NextYear { get; init; }
+    /// <summary>
+    /// پیش‌بینی نرخ ارز پایان سال بعد با قاعدهٔ کلاس: خالص تورم روی نرخ مدل سال آخر اعمال می‌شود،
+    /// نه روی نرخ بازار.
+    /// </summary>
+    public decimal NextYearFx { get; init; }
+    /// <summary>فاصلهٔ نرخ بازار از نرخ مدل در آخرین سال (کسر؛ مثبت = حباب).</summary>
+    public decimal? LatestBubble { get; init; }
+    public required IReadOnlyList<DollarLiquidityRatioView> LiquidityRatios { get; init; }
+    /// <summary>نسبت دوره‌ای که سال آخر داده در آن می‌افتد؛ مبنای پیش‌بینی روش دوم.</summary>
+    public DollarLiquidityRatioView? LatestPeriodRatio { get; init; }
+    /// <summary>
+    /// پیش‌بینی روش دوم: نرخ بازار سال آخر × (۱ + متوسط رشد نقدینگی × نسبت دورهٔ اخیر)؛
+    /// بدون نرخ بازار یا بدون نسبت null.
+    /// </summary>
+    public decimal? LiquidityRatioFx { get; init; }
+    public required IReadOnlyList<FxScenarioRow> Scenarios { get; init; }
+    /// <summary>ضریب فزایندهٔ آخرین سال (نقدینگی ÷ پایهٔ پولی)؛ بدون پایهٔ پولی null.</summary>
+    public decimal? LatestMultiplier { get; init; }
 }
 
 /// <summary>مدل ورودی/ویرایش یک سال — چیزی که کاربر در پنل وارد می‌کند.</summary>
@@ -93,6 +142,10 @@ public class InflationYearFormModel
     /// <summary>نرخ ارز بازار (ریال به ازای هر دلار) — فقط برای مقایسه.</summary>
     public decimal? MarketFx { get; set; }
 
+    public decimal? Money { get; set; }
+    public decimal? QuasiMoney { get; set; }
+    public decimal? BaseMoney { get; set; }
+
     public bool IsEstimate { get; set; }
 }
 
@@ -111,19 +164,19 @@ public sealed class InflationModelService
         var rows = await _uow.InflationYears.GetAllAsync();
         var byYear = rows.ToDictionary(r => r.Year);
 
-        var growths = new List<(InflationYear Row, decimal? LiquidityGrowth, decimal? GdpGrowth)>();
+        static decimal? Growth(decimal? current, decimal? previous) =>
+            current is not null && previous is > 0 ? (current.Value - previous.Value) / previous.Value : null;
+
+        var growths = new List<(InflationYear Row, decimal? LiquidityGrowth, decimal? GdpGrowth, decimal? DollarGrowth)>();
         foreach (var row in rows)
         {
-            decimal? liquidityGrowth = null;
-            if (byYear.TryGetValue(row.Year - 1, out var prev) && prev.Liquidity > 0)
-                liquidityGrowth = (row.Liquidity - prev.Liquidity) / prev.Liquidity;
+            byYear.TryGetValue(row.Year - 1, out var prev);
 
             var gdpGrowth = row.RealGdpGrowth;
-            if (gdpGrowth is null && row.RealGdp is not null
-                && byYear.TryGetValue(row.Year - 1, out var prevGdp) && prevGdp.RealGdp is > 0)
-                gdpGrowth = (row.RealGdp.Value - prevGdp.RealGdp.Value) / prevGdp.RealGdp.Value;
+            if (gdpGrowth is null && row.RealGdp is not null && prev?.RealGdp is > 0)
+                gdpGrowth = (row.RealGdp.Value - prev.RealGdp.Value) / prev.RealGdp.Value;
 
-            growths.Add((row, liquidityGrowth, gdpGrowth));
+            growths.Add((row, Growth(row.Liquidity, prev?.Liquidity), gdpGrowth, Growth(row.MarketFx, prev?.MarketFx)));
         }
 
         static decimal Avg(IEnumerable<decimal> values)
@@ -151,12 +204,53 @@ public sealed class InflationModelService
 
         var views = growths.Select(g =>
         {
+            var liquidityGrowth = g.LiquidityGrowth;
+            var dollarGrowth = g.DollarGrowth;
             decimal? modelFx = g.Row.Year < InflationModelParams.BaseYear
                 ? null
                 : InflationModelParams.BaseFxRate *
                   (decimal)Math.Pow((double)netFactor, g.Row.Year - InflationModelParams.BaseYear);
-            return new InflationYearView(g.Row, g.LiquidityGrowth, g.GdpGrowth, modelFx);
+            return new InflationYearView(
+                g.Row, liquidityGrowth, g.GdpGrowth, modelFx,
+                dollarGrowth,
+                dollarGrowth is not null && liquidityGrowth is > 0 ? dollarGrowth / liquidityGrowth : null,
+                g.Row.MarketFx is not null && modelFx is > 0 ? (g.Row.MarketFx.Value - modelFx.Value) / modelFx.Value : null,
+                g.Row.BaseMoney is > 0 ? g.Row.Liquidity / g.Row.BaseMoney.Value : null);
         }).ToList();
+
+        DollarLiquidityRatioView RatioFor(bool sanctionPeriod)
+        {
+            var years = views
+                .Where(v => v.Year > InflationModelParams.BaseYear
+                            && (v.Year >= InflationModelParams.SanctionYear) == sanctionPeriod
+                            && v.DollarGrowth is not null && v.LiquidityGrowth is not null)
+                .ToList();
+            return new DollarLiquidityRatioView(
+                sanctionPeriod,
+                years.Count,
+                years.Count > 0 ? years.Average(v => v.DollarGrowth!.Value) : null,
+                years.Count > 0 ? years.Average(v => v.LiquidityGrowth!.Value) : null);
+        }
+
+        var liquidityRatios = new List<DollarLiquidityRatioView> { RatioFor(false), RatioFor(true) };
+        var latestPeriodRatio = liquidityRatios[latestYear >= InflationModelParams.SanctionYear ? 1 : 0];
+        var latestMarketFx = rows.Count > 0 ? rows[^1].MarketFx : null;
+        var periodRatio = latestPeriodRatio.Ratio;
+        var latestModelFx = InflationModelParams.BaseFxRate * multiplier;
+        var scenarios = InflationModelParams.ScenarioMoneyGrowths
+            .Select(m =>
+            {
+                var inflation = m - gdpGrowthAvg;
+                return new FxScenarioRow(
+                    m,
+                    inflation,
+                    inflation - dollarInflation,
+                    latestModelFx * (1m + inflation - dollarInflation),
+                    latestMarketFx is not null && periodRatio is not null
+                        ? latestMarketFx.Value * (1m + m * periodRatio.Value)
+                        : null);
+            })
+            .ToList();
 
         return new InflationModelResult
         {
@@ -169,7 +263,17 @@ public sealed class InflationModelService
             DollarInflation = dollarInflation,
             NetInflation = netInflation,
             Multiplier = multiplier,
-            ModelFx = InflationModelParams.BaseFxRate * multiplier
+            ModelFx = latestModelFx,
+            NextYear = latestYear + 1,
+            NextYearFx = latestModelFx * netFactor,
+            LatestBubble = views.Count > 0 ? views[^1].BubblePercent : null,
+            LiquidityRatios = liquidityRatios,
+            LatestPeriodRatio = latestPeriodRatio,
+            LiquidityRatioFx = latestMarketFx is not null && periodRatio is not null
+                ? latestMarketFx.Value * (1m + moneyGrowthAvg * periodRatio.Value)
+                : null,
+            Scenarios = scenarios,
+            LatestMultiplier = views.Count > 0 ? views[^1].Multiplier : null
         };
     }
 
@@ -187,6 +291,9 @@ public sealed class InflationModelService
                 RealGdp = row.RealGdp,
                 GdpGrowthPercent = row.RealGdpGrowth is null ? null : Math.Round(row.RealGdpGrowth.Value * 100m, 4),
                 MarketFx = row.MarketFx,
+                Money = row.Money,
+                QuasiMoney = row.QuasiMoney,
+                BaseMoney = row.BaseMoney,
                 IsEstimate = row.IsEstimate
             };
         }
@@ -238,6 +345,9 @@ public sealed class InflationModelService
         if (form.RealGdp is not null && form.RealGdp <= 0)
             throw new BusinessRuleException("سطح تولید ناخالص واقعی باید بزرگ‌تر از صفر باشد.");
 
+        if (form.Money is <= 0 || form.QuasiMoney is <= 0 || form.BaseMoney is <= 0)
+            throw new BusinessRuleException("پول، شبه‌پول و پایهٔ پولی باید بزرگ‌تر از صفر باشند.");
+
         var entity = form.Id == 0 ? new InflationYear() : await _uow.InflationYears.GetByIdAsync(form.Id)
             ?? throw new BusinessRuleException("ردیف موردنظر پیدا نشد.");
 
@@ -248,6 +358,9 @@ public sealed class InflationModelService
             ? null
             : Math.Round(form.GdpGrowthPercent.Value / 100m, 9);
         entity.MarketFx = form.MarketFx is null ? null : Math.Round(form.MarketFx.Value, 2);
+        entity.Money = form.Money is null ? null : Math.Round(form.Money.Value, 4);
+        entity.QuasiMoney = form.QuasiMoney is null ? null : Math.Round(form.QuasiMoney.Value, 4);
+        entity.BaseMoney = form.BaseMoney is null ? null : Math.Round(form.BaseMoney.Value, 4);
         entity.IsEstimate = isEstimate;
 
         if (form.Id == 0)

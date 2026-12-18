@@ -100,6 +100,9 @@ public sealed class FinancialsModule : ISahamtahlilModule
             e.Property(x => x.RealGdp).HasPrecision(18, 2);
             e.Property(x => x.RealGdpGrowth).HasPrecision(18, 9);
             e.Property(x => x.MarketFx).HasPrecision(18, 2);
+            e.Property(x => x.Money).HasPrecision(18, 4);
+            e.Property(x => x.QuasiMoney).HasPrecision(18, 4);
+            e.Property(x => x.BaseMoney).HasPrecision(18, 4);
             // رکوردهای حذف‌شدهٔ نرم نباید سال را اشغال کنند؛ وگرنه دوباره قابل ثبت نیست
             e.HasIndex(x => x.Year).IsUnique().HasFilter("[IsDeleted] = 0");
         });

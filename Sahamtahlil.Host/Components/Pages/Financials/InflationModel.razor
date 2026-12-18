@@ -68,7 +68,19 @@
         <div class="text-body-secondary small mb-2">مقایسه (اختیاری)</div>
         <div class="row g-2">
             <div class="col-sm-4">
-                <AppNumberField TValue="decimal?" @bind-Value="form.MarketFx" Label="نرخ ارز بازار (ریال به ازای هر دلار)" />
+                <AppNumberField TValue="decimal?" @bind-Value="form.MarketFx" Label="نرخ ارز بازار پایان سال (ریال به ازای هر دلار)" />
+            </div>
+        </div>
+        <div class="text-body-secondary small mb-2">ساختار نقدینگی (اختیاری — هزار میلیارد ریال)</div>
+        <div class="row g-2">
+            <div class="col-sm-4">
+                <AppNumberField TValue="decimal?" @bind-Value="form.Money" Label="پول" Hint="اسکناس، مسکوک و سپرده‌های دیداری." />
+            </div>
+            <div class="col-sm-4">
+                <AppNumberField TValue="decimal?" @bind-Value="form.QuasiMoney" Label="شبه‌پول" Hint="سپرده‌های مدت‌دار." />
+            </div>
+            <div class="col-sm-4">
+                <AppNumberField TValue="decimal?" @bind-Value="form.BaseMoney" Label="پایهٔ پولی" Hint="پولی که بانک مرکزی خلق می‌کند؛ ضریب فزاینده = نقدینگی ÷ پایهٔ پولی." />
             </div>
         </div>
         <AppCheckbox @bind-Value="form.IsEstimate" Label="دادهٔ برآوردی است (نه قطعی)" />
@@ -152,6 +164,91 @@ else
             نرخ ارز مدل هر سال برابر است با ۱۴۹ ضرب‌در <span dir="ltr">(۱ + خالص تورم)</span> به توان فاصلهٔ آن سال تا @FaDigits.Digits(InflationModelParams.BaseYear.ToString())؛
             در جدول پایین با نرخ ارز بازار مقایسه می‌شود.
         </div>
+        <div class="mt-2 d-flex flex-wrap align-items-center gap-2">
+            <span class="text-body-secondary small">فاصلهٔ نرخ بازار از نرخ مدل در سال @FaDigits.Digits(model.LatestYear.ToString()):</span>
+            @if (model.LatestBubble is null)
+            {
+                <span class="text-body-secondary small">نرخ ارز بازار این سال ثبت نشده است.</span>
+            }
+            else
+            {
+                <span class="fw-semibold" dir="ltr">@InflationFormat.Percent(model.LatestBubble)</span>
+                <span class="badge @(model.LatestBubble >= 0 ? "text-bg-warning" : "text-bg-success")">@(model.LatestBubble >= 0 ? "حباب مثبت" : "ارزپاشی")</span>
+            }
+        </div>
+    </div>
+
+    <div class="card-panel mb-3">
+        <h6 class="form-section-title"><i class="bi bi-graph-up-arrow"></i>پیش‌بینی نرخ ارز پایان سال @FaDigits.Digits(model.NextYear.ToString())</h6>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <div class="border rounded p-3 h-100">
+                    <div class="text-body-secondary small">روش برابری قدرت خرید</div>
+                    <div class="fs-4 fw-bold">
+                        <span dir="ltr">@InflationFormat.Number(model.NextYearFx, "#,0")</span>
+                        <span class="small fw-normal text-body-secondary">ریال</span>
+                    </div>
+                    <div class="text-body-secondary small">
+                        نرخ مدل سال @FaDigits.Digits(model.LatestYear.ToString()) ضرب‌در <span dir="ltr">(۱ + @InflationFormat.Percent(model.NetInflation))</span>.
+                        قاعدهٔ کلاس: خالص تورم روی نرخ مدل اعمال می‌شود، نه روی نرخ بازار.
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="border rounded p-3 h-100">
+                    <div class="text-body-secondary small">روش نسبت رشد دلار به نقدینگی</div>
+                    <div class="fs-4 fw-bold">
+                        <span dir="ltr">@InflationFormat.Number(model.LiquidityRatioFx, "#,0")</span>
+                        <span class="small fw-normal text-body-secondary">ریال</span>
+                    </div>
+                    <div class="text-body-secondary small">
+                        نرخ بازار سال @FaDigits.Digits(model.LatestYear.ToString()) ضرب‌در <span dir="ltr">(۱ + @InflationFormat.Percent(model.MoneyGrowthAvg) × @InflationFormat.Number(model.LatestPeriodRatio?.Ratio, "0.00"))</span>؛
+                        برای این عدد نرخ ارز بازار سال آخر را در فرم همان سال ثبت کنید.
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-4 mt-3">
+            @foreach (var ratio in model.LiquidityRatios)
+            {
+                <div>
+                    <span class="text-body-secondary small">@PeriodLabel(ratio)</span>
+                    <span class="fw-semibold me-1" dir="ltr">@InflationFormat.Number(ratio.Ratio, "0.00")</span>
+                    <span class="text-body-secondary small">
+                        (متوسط رشد سالانهٔ دلار @InflationFormat.Percent(ratio.DollarGrowthAvg) ÷ نقدینگی @InflationFormat.Percent(ratio.MoneyGrowthAvg)؛ @FaDigits.Digits(ratio.YearCount.ToString()) سال)
+                    </span>
+                </div>
+            }
+        </div>
+        <div class="table-responsive mt-3">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="text-end">رشد فرضی نقدینگی</th>
+                        <th class="text-end">تورم ایران</th>
+                        <th class="text-end">خالص تورم</th>
+                        <th class="text-end">نرخ ارز مدل</th>
+                        <th class="text-end">نرخ ارز بازار با نسبت دورهٔ اخیر</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var scenario in model.Scenarios)
+                    {
+                        <tr>
+                            <td class="text-end" dir="ltr">@InflationFormat.Percent(scenario.MoneyGrowth)</td>
+                            <td class="text-end" dir="ltr">@InflationFormat.Percent(scenario.Inflation)</td>
+                            <td class="text-end" dir="ltr">@InflationFormat.Percent(scenario.NetInflation)</td>
+                            <td class="text-end fw-semibold" dir="ltr">@InflationFormat.Number(scenario.PppFx, "#,0")</td>
+                            <td class="text-end" dir="ltr">@InflationFormat.Number(scenario.LiquidityRatioFx, "#,0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="text-body-secondary small mt-1">
+            رشد اقتصادی @InflationFormat.Percent(model.GdpGrowthAvg) و تورم دلار @InflationFormat.Percent(model.DollarInflation) در همهٔ سناریوها ثابت‌اند؛
+            نرخ ارز مدل از نرخ مدل سال @FaDigits.Digits(model.LatestYear.ToString()) و نرخ ارز بازار از نرخ بازار همان سال شروع می‌شود.
+        </div>
     </div>
 
     <div class="card-panel">
@@ -160,15 +257,21 @@ else
             <table class="table table-sm align-middle">
                 <thead>
                     <tr>
-                        <th>سال</th>
-                        <th class="text-end">نقدینگی</th>
-                        <th class="text-end">رشد نقدینگی</th>
-                        <th class="text-end">تولید واقعی</th>
-                        <th class="text-end">رشد اقتصادی</th>
-                        <th class="text-end">نرخ ارز بازار</th>
-                        <th class="text-end">نرخ ارز مدل</th>
-                        <th>وضعیت</th>
-                        <th class="text-end">عملیات</th>
+                        <th class="text-nowrap">سال</th>
+                        <th class="text-end text-nowrap">نقدینگی</th>
+                        <th class="text-end text-nowrap">رشد نقدینگی</th>
+                        <th class="text-end text-nowrap">تولید واقعی</th>
+                        <th class="text-end text-nowrap">رشد اقتصادی</th>
+                        <th class="text-end text-nowrap">نرخ ارز بازار</th>
+                        <th class="text-end text-nowrap">نرخ ارز مدل</th>
+                        <th class="text-end text-nowrap">فاصله از مدل</th>
+                        <th class="text-end text-nowrap">دلار ÷ نقدینگی</th>
+                        <th class="text-end text-nowrap">پول</th>
+                        <th class="text-end text-nowrap">شبه‌پول</th>
+                        <th class="text-end text-nowrap">پایهٔ پولی</th>
+                        <th class="text-end text-nowrap">ضریب فزاینده</th>
+                        <th class="text-nowrap">وضعیت</th>
+                        <th class="text-end text-nowrap">عملیات</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -182,6 +285,22 @@ else
                             <td class="text-end" dir="ltr">@InflationFormat.Percent(row.GdpGrowth)</td>
                             <td class="text-end text-body-secondary" dir="ltr">@InflationFormat.Number(row.MarketFx, "#,0")</td>
                             <td class="text-end fw-semibold" dir="ltr">@InflationFormat.Number(row.ModelFx, "#,0.##")</td>
+                            <td class="text-end">
+                                @if (row.BubblePercent is null)
+                                {
+                                    <span class="text-body-secondary">—</span>
+                                }
+                                else
+                                {
+                                    <span dir="ltr">@InflationFormat.Percent(row.BubblePercent)</span>
+                                    <span class="badge @(row.BubblePercent >= 0 ? "text-bg-warning" : "text-bg-success")">@(row.BubblePercent >= 0 ? "حباب" : "ارزپاشی")</span>
+                                }
+                            </td>
+                            <td class="text-end" dir="ltr">@InflationFormat.Number(row.DollarToLiquidityRatio, "0.00")</td>
+                            <td class="text-end" dir="ltr">@InflationFormat.Number(row.Money, "#,0.####")</td>
+                            <td class="text-end" dir="ltr">@InflationFormat.Number(row.QuasiMoney, "#,0.####")</td>
+                            <td class="text-end" dir="ltr">@InflationFormat.Number(row.BaseMoney, "#,0.####")</td>
+                            <td class="text-end" dir="ltr">@InflationFormat.Number(row.Multiplier, "#,0.00")</td>
                             <td>
                                 @if (row.IsEstimate)
                                 {
@@ -212,6 +331,9 @@ else
         <div class="text-body-secondary small mt-1">
             نقدینگی به هزار میلیارد ریال و تولید ناخالص واقعی به میلیارد ریال (قیمت ثابت) است.
             رشد هر سال از سطح سال قبل حساب می‌شود، مگر اینکه نرخ رشد مستقیم ثبت شده باشد (مثل سال‌هایی که سال پایهٔ تولید عوض شده است).
+            فاصله از مدل = (نرخ بازار − نرخ مدل) ÷ نرخ مدل؛ مثبت یعنی حباب و منفی یعنی ارزپاشی.
+            ستون «دلار ÷ نقدینگی» رشد سالانهٔ دلار بازار را به رشد سالانهٔ نقدینگی تقسیم می‌کند و به نرخ ارز بازار دو سال پشت‌سر هم نیاز دارد.
+            ضریب فزاینده = نقدینگی ÷ پایهٔ پولی.
         </div>
     </div>
 
@@ -268,6 +390,10 @@ else
         showForm = false;
         form = null;
     }
+
+    private static string PeriodLabel(DollarLiquidityRatioView ratio) => ratio.IsSanctionPeriod
+        ? $"از سال {FaDigits.Digits(InflationModelParams.SanctionYear.ToString())} به بعد"
+        : $"از {FaDigits.Digits((InflationModelParams.BaseYear + 1).ToString())} تا {FaDigits.Digits((InflationModelParams.SanctionYear - 1).ToString())}";
 
     private async Task SaveAsync()
     {
